@@ -30,7 +30,7 @@ type Price = Model.Info["cost"][number]["input"]
 type Published = { -readonly [K in keyof Model.Info]: Model.Info[K] }
 
 export default Plugin.define({
-  id: "ppq.models",
+  id: "model.sync",
   async setup(ctx) {
     const source: { models: Published[]; hash: string } = { models: [], hash: "" }
 
@@ -41,7 +41,7 @@ export default Plugin.define({
         source.hash = JSON.stringify(loaded)
       }
     } catch (error) {
-      console.error(`ppq.models: ${message(error)}`)
+      console.error(`model.sync: ${message(error)}`)
     }
 
     // An empty fetch leaves the provider's configured models in place.
@@ -70,7 +70,7 @@ export default Plugin.define({
         source.hash = hash
         await ctx.provider.reload()
       } catch (error) {
-        console.error(`ppq.models: ${message(error)}`)
+        console.error(`model.sync: ${message(error)}`)
       }
     }
     schedule()

@@ -1,9 +1,9 @@
 {
   "$schema": "https://json.schemastore.org/package.json",
-  "name": "@cmdcode/opencode-ppq-models",
+  "name": "@cmdcode/opencode-model-sync",
   "version": "0.1.0",
   "private": true,
-  "description": "Publish the live PPQ.ai model catalog to the OpenCode ppq provider",
+  "description": "Sync live model catalogs from provider APIs into OpenCode providers",
   "type": "module",
   "license": "MIT",
   "exports": {

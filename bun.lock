@@ -575,6 +575,19 @@
         "@opencode/plugin": "^2.0.27 || ^0.0.0-dev",
       },
     },
+    "packages/plugins/model-sync": {
+      "name": "@cmdcode/opencode-model-sync",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@opencode/plugin": "workspace:*",
+        "@tsconfig/bun": "catalog:",
+        "@types/bun": "catalog:",
+        "@typescript/native": "catalog:",
+      },
+      "peerDependencies": {
+        "@opencode/plugin": "^2.2.5 || ^0.0.0-dev",
+      },
+    },
     "packages/plugins/permission-review": {
       "name": "@cmdcode/opencode-auto-permissions",
       "version": "0.1.0-alpha.11",
@@ -601,19 +614,6 @@
         "@opentui/solid",
         "solid-js",
       ],
-    },
-    "packages/plugins/ppq-models": {
-      "name": "@cmdcode/opencode-ppq-models",
-      "version": "0.1.0",
-      "devDependencies": {
-        "@opencode/plugin": "workspace:*",
-        "@tsconfig/bun": "catalog:",
-        "@types/bun": "catalog:",
-        "@typescript/native": "catalog:",
-      },
-      "peerDependencies": {
-        "@opencode/plugin": "^2.2.5 || ^0.0.0-dev",
-      },
     },
     "packages/plugins/sudo": {
       "name": "@cmdcode/opencode-safe-sudo",
@@ -1619,7 +1619,7 @@
 
     "@cmdcode/opencode-auto-permissions": ["@cmdcode/opencode-auto-permissions@workspace:packages/plugins/permission-review"],
 
-    "@cmdcode/opencode-ppq-models": ["@cmdcode/opencode-ppq-models@workspace:packages/plugins/ppq-models"],
+    "@cmdcode/opencode-model-sync": ["@cmdcode/opencode-model-sync@workspace:packages/plugins/model-sync"],
 
     "@cmdcode/opencode-safe-sudo": ["@cmdcode/opencode-safe-sudo@workspace:packages/plugins/sudo"],
 

@@ -1,4 +1,4 @@
-# PPQ models
+# Model sync
 
 An opt-in OpenCode plugin that publishes the live [PPQ.ai](https://ppq.ai) chat-model catalog to the `ppq` provider, so models, context limits, capabilities, reasoning variants and prices need not be listed by hand in `opencode.jsonc`.
 
@@ -8,7 +8,7 @@ Place or link this directory under `~/.config/opencode/plugins/`, which OpenCode
 
 ```jsonc
 {
-  "plugins": ["/absolute/path/to/packages/plugins/ppq-models"],
+  "plugins": ["/absolute/path/to/packages/plugins/model-sync"],
 }
 ```
 
