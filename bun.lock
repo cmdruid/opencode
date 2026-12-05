@@ -602,6 +602,19 @@
         "solid-js",
       ],
     },
+    "packages/plugins/ppq-models": {
+      "name": "@cmdcode/opencode-ppq-models",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@opencode/plugin": "workspace:*",
+        "@tsconfig/bun": "catalog:",
+        "@types/bun": "catalog:",
+        "@typescript/native": "catalog:",
+      },
+      "peerDependencies": {
+        "@opencode/plugin": "^2.2.5 || ^0.0.0-dev",
+      },
+    },
     "packages/plugins/sudo": {
       "name": "@cmdcode/opencode-safe-sudo",
       "version": "0.2.0",
@@ -1605,6 +1618,8 @@
     "@cloudflare/workers-types": ["@cloudflare/workers-types@4.20251008.0", "", {}, "sha512-dZLkO4PbCL0qcCSKzuW7KE4GYe49lI12LCfQ5y9XeSwgYBoAUbwH4gmJ6A0qUIURiTJTkGkRkhVPqpq2XNgYRA=="],
 
     "@cmdcode/opencode-auto-permissions": ["@cmdcode/opencode-auto-permissions@workspace:packages/plugins/permission-review"],
+
+    "@cmdcode/opencode-ppq-models": ["@cmdcode/opencode-ppq-models@workspace:packages/plugins/ppq-models"],
 
     "@cmdcode/opencode-safe-sudo": ["@cmdcode/opencode-safe-sudo@workspace:packages/plugins/sudo"],
 

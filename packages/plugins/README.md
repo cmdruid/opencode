@@ -8,3 +8,4 @@ These packages are not bundled with OpenCode or loaded automatically. Do not add
 | ------------------------------------------------ | ------------------------------------ |
 | [Figma](figma/README.md)                         | `packages/plugins/figma`             |
 | [Permission review](permission-review/README.md) | `packages/plugins/permission-review` |
+| [PPQ models](ppq-models/README.md)               | `packages/plugins/ppq-models`        |
