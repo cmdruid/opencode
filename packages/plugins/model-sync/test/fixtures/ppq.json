@@ -1,0 +1,98 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "anthropic/claude-fable-5.2",
+      "object": "model",
+      "type": "chat",
+      "owned_by": "Anthropic",
+      "name": "Claude Fable 5.2",
+      "created_at": 1794253781000,
+      "context_length": 1000000,
+      "architecture": {
+        "modality": "text+image+file->text",
+        "input_modalities": ["text", "image", "file"],
+        "output_modalities": ["text"],
+        "tokenizer": "Claude",
+        "instruct_type": null
+      },
+      "supported_parameters": [
+        "include_reasoning",
+        "max_completion_tokens",
+        "max_tokens",
+        "reasoning",
+        "reasoning_effort",
+        "response_format",
+        "stop",
+        "structured_outputs",
+        "tool_choice",
+        "tools",
+        "verbosity"
+      ],
+      "popular": true,
+      "privacyLevel": "anon",
+      "aliases": ["claude-fable-5.2"],
+      "pricing": {
+        "type": "per_token",
+        "currency": "USD",
+        "input_per_1M_tokens": 8.44,
+        "output_per_1M_tokens": 42.2,
+        "cache_read_per_1M_tokens": 0.211,
+        "cache_write_per_1M_tokens": 10.55,
+        "reasoning_per_1M_tokens": 42.2,
+        "image_input_per_1M_tokens": 8.44
+      }
+    },
+    {
+      "id": "venice/deepseek-v4-1-flash-1017-uncensored",
+      "object": "model",
+      "type": "chat",
+      "owned_by": "Venice",
+      "name": "DeepSeek V4.1 Flash 1017 Uncensored",
+      "created_at": 1794700800000,
+      "context_length": 1000000,
+      "architecture": {
+        "modality": "text+image->text",
+        "input_modalities": ["text", "image"],
+        "output_modalities": ["text"],
+        "tokenizer": "Other",
+        "instruct_type": null
+      },
+      "supported_parameters": ["tools", "reasoning_effort"],
+      "popular": false,
+      "privacyLevel": "zdr",
+      "tags": ["uncensored"],
+      "pricing": {
+        "type": "per_token",
+        "currency": "USD",
+        "input_per_1M_tokens": 0.34815,
+        "output_per_1M_tokens": 1.3926,
+        "cache_read_per_1M_tokens": 0.00870375,
+        "cache_write_per_1M_tokens": 0.34815,
+        "reasoning_per_1M_tokens": 1.3926,
+        "image_input_per_1M_tokens": 0.34815
+      }
+    },
+    {
+      "id": "auto",
+      "object": "model",
+      "type": "chat",
+      "owned_by": "PPQ.AI",
+      "name": "\ud83d\udd25 Auto Model",
+      "created_at": 1761969600000,
+      "context_length": 2000000,
+      "popular": true,
+      "privacyLevel": "anon",
+      "pricing": {
+        "type": "per_token",
+        "currency": "USD",
+        "input_per_1M_tokens": -1,
+        "output_per_1M_tokens": -1,
+        "cache_read_per_1M_tokens": -1,
+        "cache_write_per_1M_tokens": -1,
+        "reasoning_per_1M_tokens": -1,
+        "image_input_per_1M_tokens": null
+      }
+    }
+  ]
+}

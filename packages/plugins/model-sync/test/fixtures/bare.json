@@ -1,0 +1,11 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "gpt-bare",
+      "object": "model",
+      "created": 1,
+      "owned_by": "openai"
+    }
+  ]
+}

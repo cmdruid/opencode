@@ -1,0 +1,32 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "local/reasoner-8b",
+      "object": "model",
+      "name": "Local Reasoner 8B",
+      "owned_by": "gateway",
+      "created": 0,
+      "context_length": 131072,
+      "architecture": {
+        "input_modalities": ["text", "image"],
+        "output_modalities": ["text"]
+      },
+      "top_provider": {
+        "context_length": 131072,
+        "max_completion_tokens": 8192
+      },
+      "supported_parameters": ["max_tokens", "reasoning_effort", "stop", "temperature", "tool_choice", "tools"],
+      "gateway": {
+        "aliases": ["Reasoner-8B"],
+        "reasoning_effort": ["none", "low", "high", "max"]
+      }
+    },
+    {
+      "id": "local/plain-7b",
+      "object": "model",
+      "owned_by": "gateway",
+      "created": 0
+    }
+  ]
+}

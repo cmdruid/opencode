@@ -12,11 +12,14 @@
   },
   "files": [
     "index.ts",
+    "catalog.ts",
+    "targets.ts",
     "README.md"
   ],
   "scripts": {
     "typecheck": "bun check --no-script",
-    "typecheck:tsc": "tsc --noEmit"
+    "typecheck:tsc": "tsc --noEmit",
+    "test": "bun test"
   },
   "peerDependencies": {
     "@opencode/plugin": "^2.2.5 || ^0.0.0-dev"
