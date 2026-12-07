@@ -27,6 +27,7 @@ assert.deepEqual(
   files,
   [
     "LICENSE",
+    "OPERATIONS.md",
     "README.md",
     "connections.ts",
     "contract.ts",
