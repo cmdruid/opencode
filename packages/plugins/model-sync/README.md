@@ -58,6 +58,7 @@ This plugin runs before the host applies configuration. Your `models` entries th
 {
   "auto": true, // sync enabled providers without listing them; false syncs only `providers`
   "keep": false, // keep models.dev models the catalog omits
+  "aliases": "replace", // "replace": publish a model's alias instead of its canonical id; "include": both; "ignore": canonical only
   "refreshSeconds": 600, // at least 30
   "exclude": ["some-provider"],
   "providers": {
@@ -68,6 +69,7 @@ This plugin runs before the host applies configuration. Your `models` entries th
       "include": ["^gpt-"], // regular expressions applied to model ids
       "exclude": ["-preview$"],
       "keep": true,
+      "aliases": "include",
     },
   },
 }

@@ -1,4 +1,4 @@
-import type { FilterOptions } from "./catalog"
+import type { AliasMode, FilterOptions } from "./catalog"
 
 const refreshMs = 10 * 60 * 1000
 
@@ -31,9 +31,11 @@ type ProviderRef = {
 /** Validates plugin options once; everything downstream takes the typed result. */
 export function readOptions(raw: Readonly<Record<string, unknown>>) {
   const keep = raw.keep === true
+  const aliases = aliasMode(raw.aliases) ?? "replace"
   return {
     auto: raw.auto !== false,
     keep,
+    aliases,
     interval:
       typeof raw.refreshSeconds === "number" && raw.refreshSeconds >= 30 ? raw.refreshSeconds * 1000 : refreshMs,
     exclude: new Set(list(raw.exclude)),
@@ -47,6 +49,7 @@ export function readOptions(raw: Readonly<Record<string, unknown>>) {
             baseURL: typeof item.baseURL === "string" ? item.baseURL : undefined,
             catalog: typeof item.catalog === "string" ? item.catalog : undefined,
             keep: typeof item.keep === "boolean" ? item.keep : keep,
+            aliases: aliasMode(item.aliases) ?? aliases,
             include: list(item.include),
             exclude: list(item.exclude),
           },
@@ -76,11 +79,16 @@ export function discover(records: readonly ProviderRef[], options: Options) {
       integrationID: override?.integrationID ?? provider.integrationID ?? provider.id,
       catalog,
       keep: override?.keep ?? options.keep,
+      aliases: override?.aliases ?? options.aliases,
       include: override?.include,
       exclude: override?.exclude,
     })
   }
   return targets
+}
+
+function aliasMode(value: unknown): AliasMode | undefined {
+  return value === "replace" || value === "include" || value === "ignore" ? value : undefined
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

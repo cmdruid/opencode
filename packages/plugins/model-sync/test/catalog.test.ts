@@ -41,13 +41,13 @@ describe("OpenRouter catalog", () => {
 
 describe("PPQ catalog", () => {
   test("reads per-million prices and maps `file` input to pdf", async () => {
-    const model = find(parse("ppq", await fixture("ppq")), "anthropic/claude-fable-5.2")
+    const model = find(parse("ppq", await fixture("ppq"), { aliases: "ignore" }), "anthropic/claude-fable-5.2")
     expect(plain(model.cost)).toEqual([{ input: 8.44, output: 42.2, cache: { read: 0.211, write: 10.55 } }])
     expect(model.capabilities.input).toEqual(["text", "image", "pdf"])
   })
 
   test("publishes aliases that point at the canonical model", async () => {
-    const models = parse("ppq", await fixture("ppq"))
+    const models = parse("ppq", await fixture("ppq"), { aliases: "include" })
     expect(find(models, "claude-fable-5.2")).toMatchObject({
       id: "claude-fable-5.2",
       modelID: "anthropic/claude-fable-5.2",
@@ -69,7 +69,7 @@ describe("generic OpenAI-compatible catalogs", () => {
   })
 
   test("reads aliases and flat reasoning levels from a vendor object", async () => {
-    const models = parse("gateway", await fixture("gateway"))
+    const models = parse("gateway", await fixture("gateway"), { aliases: "include" })
     const model = find(models, "local/reasoner-8b")
     expect(plain(model.variants.map((variant) => variant.id))).toEqual(["none", "low", "high", "max"])
     expect(model.variants[1]).toMatchObject({ settings: { reasoningEffort: "low" } })
@@ -107,6 +107,47 @@ describe("task-tagged catalogs", () => {
     const reasoner = find(models, "chat-vision-reasoner")
     expect(reasoner.capabilities).toMatchObject({ tools: false, input: ["text", "image"] })
     expect(plain(reasoner.variants.map((variant) => variant.id))).toEqual(["high", "medium", "low"])
+  })
+})
+
+describe("aliases", () => {
+  const body = {
+    data: [
+      { id: "vendor/big-model-q4", aliases: ["Big-Model"] },
+      { id: "vendor/plain" },
+      { id: "vendor/taken", aliases: ["vendor/plain"] },
+    ],
+  }
+
+  test("replace publishes an alias instead of the canonical id", () => {
+    const models = parse("p", body, { aliases: "replace" })
+    expect(ids(models)).toEqual(["Big-Model", "vendor/plain", "vendor/taken"])
+    expect(plain(find(models, "Big-Model").modelID)).toBe("vendor/big-model-q4")
+  })
+
+  test("replace is the default", () => {
+    expect(ids(parse("p", body))).toEqual(ids(parse("p", body, { aliases: "replace" })))
+  })
+
+  test("replace keeps the canonical id of a model whose aliases are all taken", () => {
+    expect(ids(parse("p", body, { aliases: "replace" }))).toContain("vendor/taken")
+  })
+
+  test("include publishes both ids", () => {
+    expect(ids(parse("p", body, { aliases: "include" }))).toEqual([
+      "Big-Model",
+      "vendor/big-model-q4",
+      "vendor/plain",
+      "vendor/taken",
+    ])
+  })
+
+  test("ignore publishes canonical ids only", () => {
+    expect(ids(parse("p", body, { aliases: "ignore" }))).toEqual([
+      "vendor/big-model-q4",
+      "vendor/plain",
+      "vendor/taken",
+    ])
   })
 })
 

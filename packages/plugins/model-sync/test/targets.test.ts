@@ -79,3 +79,16 @@ describe("options", () => {
     expect(options.keep).toBe(false)
   })
 })
+
+describe("alias option", () => {
+  test("defaults to replace and lets a provider override it", () => {
+    const targets = sync([provider("a"), provider("b")], { providers: { b: { aliases: "include" } } })
+    expect(targets.get("a")?.aliases).toBe("replace")
+    expect(targets.get("b")?.aliases).toBe("include")
+    expect(sync([provider("a")], { aliases: "ignore" }).get("a")?.aliases).toBe("ignore")
+  })
+
+  test("ignores unknown values", () => {
+    expect(sync([provider("a")], { aliases: "everything" }).get("a")?.aliases).toBe("replace")
+  })
+})

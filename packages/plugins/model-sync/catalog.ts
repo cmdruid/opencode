@@ -11,9 +11,13 @@ import { Model, Provider } from "@opencode/plugin"
 
 export type Published = Model.Info
 
+/** What to do with a model's aliases: publish them instead of the canonical id, beside it, or not at all. */
+export type AliasMode = "replace" | "include" | "ignore"
+
 export type FilterOptions = {
   readonly include?: readonly string[]
   readonly exclude?: readonly string[]
+  readonly aliases?: AliasMode
 }
 
 type Json = Readonly<Record<string, unknown>>
@@ -49,11 +53,18 @@ export function parse(providerID: string, body: unknown, filter: FilterOptions =
     .filter((item) => include.length === 0 || include.some((pattern) => pattern.test(item.id)))
     .filter((item) => !exclude.some((pattern) => pattern.test(item.id)))
 
+  const mode = filter.aliases ?? "replace"
   const models = new Map<string, Published>()
-  for (const item of entries) models.set(item.id, toModel(provider, item.id, item))
+  const publish = (id: string, item: Entry) => models.set(id, toModel(provider, id, item))
+  for (const item of entries) if (mode !== "replace" || item.aliases.length === 0) publish(item.id, item)
   // A model's own id always wins over another model's alias.
-  for (const item of entries)
-    for (const alias of item.aliases) if (!models.has(alias)) models.set(alias, toModel(provider, alias, item))
+  if (mode !== "ignore")
+    for (const item of entries) for (const alias of item.aliases) if (!models.has(alias)) publish(alias, item)
+  // A model whose aliases all lost to other ids would otherwise vanish; it keeps its canonical id.
+  if (mode === "replace")
+    for (const item of entries)
+      if (item.aliases.length > 0 && !item.aliases.some((alias) => models.get(alias)?.modelID === item.id))
+        if (!models.has(item.id)) publish(item.id, item)
   return [...models.values()].toSorted((a, b) => a.id.localeCompare(b.id))
 }
 
