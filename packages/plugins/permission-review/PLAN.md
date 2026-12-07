@@ -1,177 +1,210 @@
-# Permission review settings and package preparation
+# Upstream permission integration: hard-cut plan
 
-Implementation and verification completed on 2026-11-06. See [VERIFICATION.md](VERIFICATION.md) for the artifact, compatibility limits, commands and results. npm publication remains on hold.
+Status: planned; implementation has not started. Written 2026-11-08.
 
-Replace the permission plugin's settings flow with persistent navigation and a single configuration model, then prepare an independently versioned npm artifact. Work on `perm`, landing locally on `custom`. Publishing to npm is explicitly deferred.
+This replaces the completed settings/package plan and its preliminary upstream appendix. The completed implementation is recorded in [VERIFICATION.md](./VERIFICATION.md) and Git through `c9c499b134`. Package: `@cmdcode/opencode-auto-permissions`. Local integration target: `custom`. Upstream contribution target: `anomalyco/opencode:dev`.
 
-This is the implementation plan. Writing it does not change the installed plugin, configuration, or server.
+## Outcome
 
-## Scope and hard cut
+Run the plugin with its existing native permission experience on upstream OpenCode plus a small, independently useful set of experimental extensions. Submit those extensions as focused contributions. After they merge and ship, the plugin must work on the corresponding unmodified upstream release.
 
-- Keep `/permissions` and its four quick presets: Read only, Ask for approval, Approve for me, and Full access.
-- Replace the existing settings dialogs and their settings RPC methods together. Ship one settings implementation, without an old/new toggle or compatibility commands.
-- Preserve saved user choices, connection credentials, remembered approvals, and review history. Normalize old stored formats at the storage boundary; do not maintain two runtime configuration models.
-- Preserve permission precedence, model evidence rules, the fallback agreement rule, auto-accept checks, and configured denials. No change to which model recommendations can authorize execution.
-- Prepare the package manifest, documentation, local packing, and artifact verification. Do not publish, create release tags, dispatch release workflows, configure registry credentials, or switch the installed plugin to an npm package.
-- Keep the separate upstream permission-hook PR untouched. The initial supported host is this fork with the required experimental APIs; upstream compatibility must be demonstrated before being advertised.
+There will be one plugin implementation using the new contracts. Remove the superseded fork implementations when parity passes. Do not retain an old-host adapter, an alternate permission engine, a second prompt, or a listener that races the native prompt. An unsupported host must leave normal human approval available and explain why automatic review is unavailable.
 
-## 1. Establish the custom baseline
+Upstream acceptance is an external dependency, not an implementation guarantee. Until the required extensions ship upstream, describe compatibility as requiring the identified patch set; do not claim support for stock OpenCode.
 
-1. Reconcile `perm` with current `custom` before editing runtime code. At planning time the branches have 19 and 222 unique commits respectively; inspect overlapping changes and preserve the permission feature rather than blindly replaying duplicates.
-2. Confirm the reconciled host exposes permission evaluation/review hooks, plugin RPC/storage, provider and credential integration, model generation, TUI permission mode/actions, and the dialog/rendering facilities required below.
-3. Read package instructions and the matching unit/TUI test skills before changing tests. Identify existing release and package-test conventions on the reconciled baseline.
-4. Continue using `.workstream/perm`. Preserve the old-path compatibility symlink until the installed plugin reference is deliberately updated; packaging must not depend on that symlink.
-5. Run a small pack/install probe with the existing plugin before redesigning its internals. Establish source TS/TSX loading, companion discovery, peer resolution, and the minimal isolated host setup. Resolve packaging incompatibilities early; retain the probe for the final artifact check.
+## Fixed boundaries
 
-Exit condition: clean baseline with the existing permission feature intact. No move of the primary `custom` checkout and no live service replacement are needed to implement this plan.
+Keep these behaviors throughout the cut:
 
-## 2. Introduce one effective settings model
+- New sessions default to **Ask for approval** with zero model calls until explicit opt-in. Preserve saved, inherited and legacy selections. Keep **Approve for me** as the automatic preset label.
+- Keep classifier-only, reviewer-only and combined operation; the 90% approval-score threshold; current routing, parsing, prompts, fast rules, settings and bounded diagnostics. This phase does not tune model policy.
+- Preserve configured-deny precedence, native Allow once/Always/Reject, plugin Allow Session, and automatic rechecks of similar queued requests after a session approval.
+- Preserve the compact classifier/reviewer status, short Reason line and optional highlighted code/quote detail. Do not require model-specific fields in the host protocol.
+- Preserve original user messages, native question answers and the preceding completed assistant proposal across compaction. Assistant prose supplies context, not authority. Respect later restrictions and reverts.
+- Keep model configuration, authorization interpretation, session examples, diagnostics and all persistence policy inside the plugin. Keep permission evaluation, request lifecycle, conversation provenance and native prompt interaction inside the host.
 
-Add `settings.ts` beside the plugin implementation for configuration schemas, resolution, persistence, and storage normalization. Keep `review.ts` focused on evaluating a request and `connections.ts` focused on provider/credential integration. Keep shared wire schemas in `contract.ts`.
+No npm publication, release tags, publishing automation, live provider replay, installed-client replacement or service restart belongs to this plan's implementation checks. Keep `private: true`. No new database, durable event, authorization cache, revision lease, sandbox guarantee or atomic execution-admission system is required.
 
-The effective server settings contain:
+## Baseline and preparation
 
-| Area             | Fields                                                                            |
-| ---------------- | --------------------------------------------------------------------------------- |
-| Primary reviewer | Chat/classifier backend, provider/model/variant, classifier threshold, connection |
-| Second opinion   | Optional provider/model/variant, default mode, timeout, connection                |
-| Review policy    | Default primary reviewer mode, reviewed actions, additional policy text           |
+The audited upstream base is `3bf90a2406b0883c304a0dc59b1a35fc08c072c5` from 2026-11-07. Refresh upstream and the following PR statuses before extracting patches; record the actual tested base in the verification report.
 
-Retain the existing plugin-options format as the configuration-file baseline. Server overrides are a versioned, sparse record: an absent override inherits configuration; reset deletes the override. Define explicit representations for clearing policy, disabling second opinion, and selecting all actions so these operations cannot be confused with inheritance. An empty action list means review no actions and must be labeled accordingly.
+| Existing work                                                                               | Treatment                                                                         |
+| ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| [#45003](https://github.com/anomalyco/opencode/pull/45003), merged evaluation hooks         | Reuse `permission.evaluate`; keep it suitable for deterministic probes.           |
+| [#54930](https://github.com/anomalyco/opencode/pull/54930), merged in-process assertions    | Reuse the shared permission engine and native reply semantics.                    |
+| [#61824](https://github.com/anomalyco/opencode/pull/61824), our open draft                  | Reconcile this contribution for unit 1; do not create a competing review-hook PR. |
+| [#60907](https://github.com/anomalyco/opencode/pull/60907), open reason rendering           | Coordinate/reuse the TUI work; contribute only missing presentation behavior.     |
+| [#60548](https://github.com/anomalyco/opencode/pull/60548), merged desktop reason rendering | Do not duplicate the desktop change.                                              |
 
-Session state contains scope and reviewer mode separately, plus an optional second-opinion mode. The four quick presets write known scope/mode combinations. Changing reviewer mode alone preserves scope. If a combination does not match a quick preset exactly, show its actual scope and reviewer without falsely marking another preset active.
+These are recorded audit states, not maintainer approval. Existing generation, provider/credential access, RPC, storage, permission list/get/reply/assert and TUI commands/dialogs remain upstream dependencies, not new contributions.
 
-Resolution is deterministic:
+Before code changes:
 
-1. Resolve existing plugin configuration and its current default behavior.
-2. Apply saved server overrides field by field.
-3. Resolve the nearest explicit session/ancestor scope and reviewer selection.
-4. Apply the current session's second-opinion override; this override is not inherited by children.
+1. Preserve the completed plugin baseline, this plan and the `perm` checkpoint. Inventory host deltas by the four extension owners below and record unrelated custom changes separately.
+2. Prepare upstream patches from a clean upstream base, never from the accumulated `custom` diff. Follow the workstream lifecycle sequentially; do not enter a second concurrent stream or reset the primary checkout. Keep `custom` as the local integration destination.
+3. Use short branches such as `permission-review-hook`, `permission-actions`, `permission-recheck` and `session-conversation`. Each upstream diff must contain only its own change plus any explicitly identified prerequisite. Target `dev`.
+4. Read the applicable `.opencode/skills/unit-tests` and `tui-tests` instructions before changing tests. Preserve existing regression fixtures and move them with their implementation owner.
 
-Expose each effective value with its source and scope. Distinguish a configured value from a built-in default and an inherited session selection. Resetting a session selection reveals its ancestor or server default. Resetting only second-opinion mode leaves the scope/reviewer selection intact.
+## 1. Actual-request review
 
-Preserve existing storage keys and record layouts wherever they already express the required behavior. Decode `selection/<session>`, `mode/<session>`, and `fallback/<session>` into the canonical effective representation at one boundary. Translate historical configured/shadow presets by their actual scope and reviewer behavior. Add the new server-override record without rewriting all session data. Only migrate a record if its current format cannot express the new behavior; do not introduce a migration registry, startup scan, or eager history rewrite. Any necessary migration must be safe to repeat and write a valid replacement before removing a superseded record. Keep the plugin identity `opencode.permission-review` stable across the npm package rename.
+**Deliverable:** reconcile the existing hook-only draft against current upstream, with no plugin policy or TUI implementation mixed into it.
 
-Read effective settings once at the start of a review and pass that snapshot through primary and fallback evaluation. Later saves affect subsequent reviews, not the assessment in progress. Refresh settings across connected readers through the plugin's existing event/reload facilities.
+Retain the draft's concrete contract:
 
-Keep synchronous resolution and schema validation separate from Effect-backed storage and provider work. Reuse the existing permission evaluator and connection machinery instead of rewriting them for the new UI. Reload provider/credential integrations only when their inputs change; policy or threshold edits must not cause provider rebuilds. Use existing refresh behavior before considering another cache or invalidation system.
+```ts
+ctx.permission.hook("experimental.review", callback)
+// callback receives { request: Permission.Request, agent?, result? }
+// result: { decision: "approve" | "deny" | "escalate", reason: string }
+```
 
-Exit condition: configuration, storage, and RPC share one typed model; existing selections resolve to the same behavior before and after normalization.
+Keep `decision/reason` at this review boundary. Map the validated result to the engine's existing effect/message handling internally. Do not introduce a second renamed result contract merely to match evaluation vocabulary.
 
-## 3. Replace settings RPCs and navigation
+- Allocate one request ID for the actual request. Invoke review only after rules, deterministic evaluation hooks and unattended policy still require human approval.
+- Never invoke it from `allows`, `assertNotDenied`, or ordinary saved-grant rechecks. Explicit queued review is added in unit 3.
+- Approval settles that request once and saves no grant. Denial affects that request and supplies normal tool feedback. Escalation opens the existing prompt with the reason.
+- Validate once at the host boundary. Missing/invalid results, hook failures and the existing 30-second review deadline fall back to human handling. Caller cancellation interrupts review without queuing a prompt.
+- Preserve upstream hook ordering and the draft's multiple-hook behavior; characterize it in a regression test before rebasing. Do not add a new hook arbitration framework.
+- Retain the direct permission-handler activation wait, so a request cannot bypass configured plugin rules while activation is incomplete.
 
-Replace the fragmented settings read/write methods with typed operations for reading effective settings, saving/resetting server sections, and saving/resetting session selections. Keep approval/history operations focused on their existing responsibilities. Remove superseded experimental settings methods after updating the companion and tests; do not add deprecated aliases for these internal experimental methods.
+Primary files: `packages/core/src/permission.ts`, `packages/plugin/src/permission.ts`, Effect/Promise permission contracts and adapters, `packages/server/src/handlers/permission.ts`, plugin README and their focused tests.
 
-Server settings operations require location context but no Session ID. Session operations require the actual Session ID. Return refreshed effective state after each save/reset, and notify connected clients about the appropriate server-wide or session change.
+Add `permission_review` to `packages/schema/src/config/flag.ts`; gate the new review stage with `Flag.enabled("permission_review")`. Disabled means ordinary upstream permission handling. Test enabled and disabled paths. Document the required release opt-in; a flag alone never enables the plugin's automatic session mode. Keep the hook experimental until graduation.
 
-Replace the chained dialogs in `tui.tsx` with a persistent navigation state and production settings component. Use the host's existing rendering and dialog facilities. Split reusable editors/components where they have clear responsibilities; avoid a new general-purpose UI framework.
+**Exit:** review contract, precedence, cancellation and activation tests pass on the clean base; the draft description and patch are prepared locally with fresh verification. Historical test counts are not evidence for the new diff.
 
-Keep screen identity, selection/scroll restoration, and an editor draft in a small navigation state owned by the settings component. Reuse concrete controls for model selection, connection editing, and simple values. Avoid a schema-generated form engine, generic routing layer, or per-field RPC. Read the effective settings once on entry and refresh after saves or relevant change events; load model catalogs, history, and approvals only when their screen needs them. Share production components between the UI, story, and renderer tests rather than implementing a second visual copy.
+## 2. Native prompt extensions
 
-| Screen           | Contents                                                                | Scope                       |
-| ---------------- | ----------------------------------------------------------------------- | --------------------------- |
-| This session     | Reviewer mode, second-opinion mode, restore inherited/default selection | Current session             |
-| Primary reviewer | Backend, provider, model, variant, connection, threshold                | All sessions on this server |
-| Second opinion   | Model setup/removal, connection, default mode, timeout                  | All sessions on this server |
-| Review policy    | Default reviewer mode, reviewed actions, additional instructions        | All sessions on this server |
-| Activity         | History, remembered approvals, effective permissions                    | Current session             |
+**Deliverable:** a generic plugin action extension inside the existing TUI permission prompt, with read-only access to effective prompt mode.
 
-Navigation contract:
+Use the existing fork's small public surface, made consistently experimental:
 
-- `/permissions` keeps the four quick presets and Settings; add current scope/reviewer information to the entry screen.
-- Settings rows show current values and scope. The selected row and scroll position survive returning from a child screen.
-- Escape returns one level. At the Settings root it returns to the permissions selector; at the selector it closes the flow.
-- Save returns to the containing screen and refreshes values. Cancel discards the editor draft and returns without writing.
-- Validation errors remain in the editor with entered values preserved.
-- History details return to history; approval details/revocation return to the approvals list.
-- Home-screen server configuration creates no session. Session and activity screens explain that no session is selected. Selecting a quick preset retains the existing create-session behavior.
-- Retain auto-accept checks for session approval controls. Do not silently switch the host client's permission mode.
+```ts
+ui.experimental.permissions.mode(): "prompt" | "autoaccept"
+ui.experimental.permissions.action({ id, title, description, enabled?, run }): () => void
+// enabled(request): boolean; run(request): void | Promise<void>
+```
 
-Use “Primary reviewer” instead of “Classifier connection.” Display Shadow as “Shadow — suggest only; you decide.” Threshold appears only for classifier backends. Explain that the threshold routes decisions and is not a calibrated probability of safety.
+- Resolve mode from actual client state including CLI overrides. The plugin must not change autoaccept mode through this API.
+- Scope action IDs to the registering plugin. Duplicate registration within that owner is rejected clearly; different plugins may use the same local ID. Registration returns disposal and unload removes all owned actions.
+- The host owns native row presentation, focus, keyboard/mouse handling, busy/error state and cleanup. A failed action keeps the prompt usable. A completed or removed request is not answered again by stale UI work.
+- The plugin implements Allow Session through its existing RPC: verify the pending request, record the narrow example, answer it and invoke unit 3. No permission-review-specific RPC or label is added to the host.
+- Keep standard native choices. Use `Permission.Request.message` for explanations and the existing markdown/code presentation primitives. Keep details unlabelled, visually distinct and bounded to the existing eight-row scroll area.
+- Refresh #60907 before preparing presentation changes. If it has merged, build on it. If still open, prepare only the missing bounded detail/action diff and document its prerequisite; do not submit a duplicate reason-rendering PR. Custom desktop actions are outside the current TUI parity scope.
 
-## 4. Implement configuration editors
+Primary files: `packages/plugin/src/tui/context.ts`, `packages/tui/src/plugin/api.tsx` and `context.tsx`, session prompt composition and `packages/tui/src/routes/session/permission.tsx` (resolve actual paths on the selected upstream base).
 
-Provider/model/variant choices come from the host's available model catalog. Validate references at the owning boundary and report unavailable models without silently substituting another model. Preserve model variant generation settings, including token limits.
+Use a separate `permission_actions` feature flag for new action execution/registration. Resolve it through existing host/client configuration plumbing; do not add a standalone flag endpoint or import Core into Client. Disabled means no custom action rows. The read-only mode query and reason-rendering fixes do not need a behavior flag.
 
-Second opinion can be configured entirely through settings, including when no fallback exists in the configuration file. A chat primary disables use of second opinion while retaining its saved setup. Switching back to a classifier restores that setup. Preserve the existing fallback rules: only agreement with a below-threshold primary approve can grant approval; primary escalation remains human-reviewed.
+**Exit:** the real prompt works at 44 and 112 columns in light/dark themes, with keyboard and mouse, long reason/detail text, action failure, pending action disposal and concurrent native reply. Theme tokens remain semantic. Add a fixture-driven story using the production prompt and local side effects; list controls in its footer.
 
-Keep the existing bounds: threshold 0–1, fallback timeout 100–15,000 ms, and the host's overall review deadline. Expose the existing default values; do not change live threshold, mode, or fallback preferences as part of the refactor. Generation-token controls continue to belong to model variants.
+## 3. Explicit queued rechecks
 
-Connection editing is one draft with endpoint and authentication choices: use configured provider, retain existing key for an unchanged endpoint, replace key, or no key. Save validates the complete draft before changing effective settings. Cancel performs no credential or provider writes. A changed endpoint never inherits the old key. Credentials remain in the host credential store and never enter settings responses or plugin KV. Preserve current connection identities when carrying existing overrides forward.
+**Deliverable:** a small follow-up to unit 1, independent of the TUI implementation.
 
-Policy editing changes only the additional trusted policy field. Show the current text, allow an explicit clear, and offer reset to configured policy. Keep the core reviewer instructions internal. Reviewed actions are exact action names; support both catalog choices and custom plugin action names.
+```ts
+ctx.experimental.permission.reviewPending({ sessionID, action })
+// Promise<void> / Effect<void> adapters
+```
 
-Exit condition: all listed fields can be configured and reset from the UI without editing global configuration files or restarting the server.
+- Select only currently pending requests matching that session and action.
+- Reevaluate current host rules and run the same request review path when still eligible. Reuse the existing request identity; do not manufacture a new prompt.
+- Only an allow result settles a pending request, through the existing one-request reply operation. Deny, ask, invalid output, failure and timeout leave it pending for normal user handling.
+- Preserve concurrency of four, duplicate in-flight request suppression and cancellation. Recheck pending identity before settling so an intervening human reply wins.
+- Do not save rules, broaden Always Allow or turn session examples into host policy. Keep ordinary grant-triggered reevaluation free of model calls.
+- Gate execution with `permission_review`; disabled is a no-op that leaves requests pending. Add no HTTP route.
 
-## 5. Prepare the npm package without releasing
+Primary files: Core permission pending-request logic, Effect/Promise experimental permission contracts and adapter, focused permission tests.
 
-Use the user-selected package name `@cmdcode/opencode-auto-permissions` and preparation version `0.1.0-alpha.0`. Registry scope permissions and name availability must be verified before any future publication. This version is independent of the host's version. Do not rename the plugin ID, RPC identity, storage namespace, or source directory merely to match the npm name. Repository ownership remains `cmdruid/opencode`; the npm scope does not change its URL.
+**Exit:** multiple matching approvals drain once; unrelated actions/sessions remain untouched; current denies, repeated calls, cancellation and a human reply during review are covered. Tests establish these lifecycle properties, not a revision-bound execution guarantee.
 
-Update `package.json` with:
+## 4. Compaction-independent conversation view
 
-- The independent name/version, accurate description, keywords, repository URL `git+https://github.com/cmdruid/opencode.git`, and repository directory `packages/plugins/permission-review`.
-- `private: true` during the release hold. Prepare `publishConfig` for public access, the npm registry, and the `next` tag; removal of `private` belongs to the later release change.
-- Existing root/server/TUI export entrypoints, with an explicit allowlist containing all runtime modules, README, and the package license. Exclude tests, evaluation data, this plan, and local artifacts.
-- Peer dependency ranges justified by the supported host and artifact test. Keep host plugin APIs, Effect, and Solid runtime identities shared with the host; do not bundle duplicates or claim support from a version number alone.
-- Local pack and artifact-check scripts. They must not invoke publishing or the repository release command.
+**Deliverable:** one neutral, read-only in-process API, replacing the fork's policy-named evidence API.
 
-Keep source TS/TSX packaging as the initial format, consistent with the existing plugin entrypoints. Prove that the host's npm-plugin loader resolves these files and their `.js` import specifiers from the packed installation. If the host requires compiled output, use the established repository packaging tools with the correct Solid transform; a generic JSX build is insufficient.
+Choose a compact host-owned conversation projection now, rather than first exposing raw paginated messages. The inspected raw endpoint includes staged-revert content and arbitrary tool/media payloads. Its existence does not establish the provenance and payload behavior this consumer needs. Avoid a general query language or another full-history cache.
 
-Inspect the emitted manifest and resolve or omit workspace/catalog-only development metadata as appropriate for the artifact. No published runtime dependency or export may point at a workspace checkout. Keep the lockfile and internal package-name references consistent.
+```ts
+ctx.experimental.session.conversation({ sessionID })
+// Promise<ReadonlyArray<SessionConversation.Entry>> / Effect equivalent
+```
 
-Exclude this package from the host release script's blanket version rewriting in `.github/release/tag-release.sh`, following the existing independently versioned package precedent. Ensure host publication scripts do not accidentally collect this artifact. Do not enable a publish job or add Changesets.
+Create `packages/schema/src/session-conversation.ts`. Preserve the current projection's two entry shapes so this is a contract/ownership cleanup, not a new evidence algorithm:
 
-Rewrite README around installation requirements, quick start, settings scopes, all supported options/defaults, provider data sent during review, and limitations. Label npm installation as forthcoming while publication is held. Include MIT license text with the existing attribution. Replace relative links to excluded evaluation documents with repository links. Remove obsolete command/menu instructions.
+- `message`: original `id`, `at`, delivered user `text`, optional `proposal: { id, text }` for the preceding completed assistant message.
+- `question`: original message `id`, `toolCallID`, answer `at`, and `responses` containing the structured question/options and selected/free-text answers.
 
-Exit condition: an independently versioned, locally packable artifact with publication disabled, complete metadata/docs, and a documented compatible host.
+Document this as a filtered conversation view, not a complete transcript or a host assertion of consent. Preserve chronological ordering, session isolation and the existing proposal-to-reply association. No parent-session history is added.
 
-## 6. Verify behavior and the packed artifact
+- Read persisted history independently of compaction, supporting inline and `part_rows` storage.
+- Exclude queued/synthetic input, content beyond staged or committed reverts, unfinished/future assistant text, cancelled/incomplete/malformed questions, provider-executed questions and arbitrary tool claims of approval.
+- Do not hydrate attachments or return unrelated tool output. Reuse the existing projection queries and boundary validation; do not load full messages just to filter them afterward.
+- Keep the existing plugin evidence budget and human fallback for oversized evidence. Never silently discard earlier restrictions to fit the budget. Measure the projection with a large synthetic transcript containing large unrelated tool/media payloads; selected text must match the small equivalent fixture without loading unrelated bodies.
+- Let the plugin construct authorization instructions from these typed facts. Preserve its current treatment of assistant context, question wording, later restrictions and reviewer observations.
 
-Before writing tests, read `.opencode/skills/unit-tests` and `.opencode/skills/tui-tests`. Test production code and real provider/storage boundaries with local fixtures.
+Primary files: Schema conversation type, Core session/store projection and plugin host adapter, Effect/Promise session contracts and adapter. Move/rename `packages/core/test/plugin/session-authorization.test.ts` with the implementation. No Protocol route, database migration or new durable event is needed. This opt-in read-only API needs no separate behavior flag.
 
-Assign each contract one main test owner. Extend existing tests rather than recreating their coverage at every layer:
+Remove the old `authorization` and `userMessages` implementations from the proposed upstream patch. In the custom integration, honor the repository's public SDK compatibility rule: retain deprecated exported names only where required, delegated to the single new implementation, marked with the replacement and “Removed in the next minor”. They are boundary aliases, not a plugin fallback. No new upstream aliases are needed for APIs never shipped there.
 
-| Owner                                    | Coverage                                                                                                                                                     | Execution approach                                                                                        |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| Plugin settings unit tests               | Field validation, precedence, clear versus reset versus inheritance, source labels, legacy-record normalization, quick-preset matching                       | Table-driven cases calling the actual resolver/decoders; no renderer, server, or filesystem               |
-| Core plugin integration tests            | Real storage/RPC persistence, session/ancestor isolation, resets, cross-reader refresh, review configuration snapshot                                        | Existing `makePluginTestLayer` and plugin host; targeted new cases, not a host boot per field             |
-| Existing Core connection/fallback suites | Credentials, endpoint isolation, model variants, both HTTP adapters, fallback agreement and failures                                                         | Extend the existing fixtures; local HTTP on port 0 and virtual time for timer-only behavior               |
-| Production component renderer tests      | Every editor binding, draft save/cancel, validation display, back/focus/scroll behavior, current values, empty/error states, history/approval navigation     | `testRender` without a running frame loop where possible; await data, then `renderOnce()`                 |
-| Full TUI integration tests               | Slash/palette registration, session-free home settings, preset session creation, session/RPC change propagation, auto-accept checks and native Allow Session | Small boundary suite using `createAppFixture`; do not repeat every field's validation or persistence here |
-| Packed installation check                | Export and peer resolution, server activation, companion discovery, one saved setting surviving reload, one fixture permission request                       | Reuse the early probe against the exact final tarball in one isolated profile                             |
+**Exit:** normalized facts match the existing implementation across compaction, both storage layouts, question answers, short replies, multiple assistant proposals, later restrictions, reverts and incomplete data. The plugin switches to `conversation` directly. If upstream requests a different shape, revise this contract and its one consumer together; do not ship a weaker evidence path.
 
-Cover all fields and meaningful cases at their owning layer. Do not multiply every setting by every reviewer mode, session relationship, and terminal width. Test each independent dimension directly, then add specific interactions: chat primary with saved fallback, fallback mode inheritance, key retention after an endpoint change, configured denial with automatic review, and a save during an in-flight assessment. Preserve existing reviewer, preset, and Allow Session regression coverage.
+## 5. Plugin cutover and fork reduction
 
-Use explicit synchronization for asynchronous tests. Await plugin readiness, RPC completion, focus, or the model fixture's request signal before asserting or typing. For the in-flight snapshot case, hold a local fixture response, save settings, then release it; do not guess timing with sleeps. Use Effect TestClock for timeout logic and a live clock for real socket/process events. Preserve per-test state isolation and deterministic teardown; do not share mutable sessions or credentials between tests to save setup time.
+**Deliverable:** one plugin artifact using all four extensions, with a reproducible compatibility record.
 
-Render layout cases at 44 and 112 columns with explicit heights. Run the behavioral sequence at one width; resize or mount representative long-label, validation, connection, and activity states for the other width. Do not duplicate the whole workflow solely to check wrapping. Keep animations disabled, avoid wall-clock performance assertions, and do not raise frame budgets to mask missing readiness/focus waits.
+1. Integrate the generic extensions onto `custom` after their focused tests pass. Remove duplicated fork implementations in the same integration change. Preserve unrelated custom features.
+2. Change the plugin directly to the selected contracts. Check required host extensions before enabling automatic review; show an update-needed explanation on missing capabilities and leave normal human prompts operational. Document feature-flag requirements. Do not interpret missing/disabled capabilities as approval.
+3. Preserve plugin ID `opencode.permission-review`, RPC names, settings keys, saved provider/model choices, session selections, approval examples and diagnostic retention. This migration needs no settings reset or broad storage rewrite.
+4. Remove the source import of the fork's extracted `SelectRow`. Place the small row implementation inside the plugin using public TUI/theme facilities and semantic tokens, or use an equivalent public primitive already available on the selected base. Do not create another host extension solely to avoid a small plugin component. Continue compiling the TUI companion into the tarball.
+5. Inventory every remaining permission-related host diff. It must map to a proposed generic contribution, a required temporary public alias, or an unrelated custom feature. Delete obsolete helpers and branches; do not hide them behind version detection.
+6. Build the plugin outside the custom source tree using the selected SDK packages and no imports from host source. Test its exact tarball on a clean upstream-based host containing only the identified contribution commits and required upstream prerequisites.
+7. Record base SHA, patch SHAs, flags, package version/checksum, file list and verification results in `VERIFICATION.md`. Set peer/version requirements from the first actual compatible release; until then document the exact prerelease patch requirement rather than inventing a compatible upstream version.
 
-Add a fixture-driven story under `packages/tui/src/feature-plugins/system/storybook` and register it in `index.tsx`. Render the production settings component, keep all effects local, expose session/server/inheritance/error states through documented keybindings, and include reset. Run the story through `dev:live` at narrow and wide sizes.
+**Exit:** all parity checks below pass without unrelated fork commits, source aliases or workspace symlinks. The package remains private and unpublished. Existing live alpha.10 and staged alpha.11 are outside this cutover's test environment.
 
-Pack into a temporary output directory, inspect the file list and emitted manifest, then install that exact tarball in an isolated host profile outside the monorepo. Verify server activation, TUI companion discovery, all entrypoint resolution, settings persistence, and a permission request using local model fixtures. This proves distribution and integration; do not repeat the settings behavioral matrix through the installed package. The verification must not resolve source through worktree links or use real user sessions, credentials, or model calls. If matching host artifacts are not publicly available, supply local packed host dependencies and record that limitation explicitly. Reuse built host artifacts only while their source and dependency inputs remain unchanged; always repack after a package payload change.
+## Execution order and contribution packaging
 
-Run focused package tests from package directories, the affected official `typecheck:tsc` scripts, and root `bun run check`. Read any additional affected-package test instructions. Public Protocol/Server HttpApi changes are not planned; if required, run client generation rather than hand-editing generated files.
+Execute sequentially: preparation → unit 1 → unit 2 → unit 3 → unit 4 → unit 5. Units 2 and 4 do not require the review implementation; keep their diffs independent. Unit 3 depends on unit 1. Plugin cutover depends on all four and the native presentation prerequisite.
 
-Execution order and stopping rules:
+Prepare these conventional titles and local descriptions with the completed diffs:
 
-1. During iteration, run only changed test files and affected-package `bun typecheck`. Run Core tests through `bun run script/test.ts`; retain the plugin's OpenTUI preload and package timeout when invoking renderer tests.
-2. Once implementation settles, run the full plugin suite and the affected Core permission integration suites once. Run story/layout inspection and the packed installation check against the final implementation.
-3. Before pushing, perform the repository test skills' ten-repeat check on changed test files, including a bounded loaded run for relevant asynchronous cases. Do not repeat entire unchanged suites ten times. Use at most two heavy test processes together and keep their state isolated; do not change the repository test runner's parallelism settings for this task.
-4. Run official typechecks for affected packages and canonical root `bun run check` once on the final code. After a subsequent change, rerun checks invalidated by that change; investigate failures before broadening the run. A new failure or shared-host change justifies broader coverage; already-passing unrelated suites do not need another run.
-5. Capture test results, first-run and repeat durations, and named expensive setup work in the verification notes. Do not promise a speedup percentage before measuring it. Validate that the renamed package still appears in `bun turbo test --dry=json` and that imports of shared test fixtures are covered by its dependency closure.
+1. `feat(plugin): add request-scoped permission review hook` — update existing draft #61824.
+2. `feat(tui): add plugin actions to native permission prompts` — reference the reason-rendering contribution; keep any missing presentation fix separately reviewable.
+3. `feat(plugin): recheck pending permission requests` — explicitly depends on the review hook.
+4. `feat(plugin): expose persisted conversation context` — generic facts and provenance, with permission review as one consumer.
+5. `refactor(plugin): use upstream permission extensions` — local plugin integration, not an upstream copy of our plugin policy.
 
-The story is an interactive review aid, not a replacement for behavior tests. Real-provider evaluation is unnecessary while reviewer instructions/evidence/decision rules remain unchanged; if implementation changes those rules, expand validation explicitly rather than treating existing model-quality results as current evidence.
+Each description explains the concrete behavior, public contract, flag decision, prerequisites and fresh checks. Include the required small looping SVG under `### Visual` for user-facing feature/fix PRs. No external posting or draft update happens while writing this plan. During implementation, finish the reviewable patch and description before the publication step; obey the workstream's no-force-push constraint.
 
-## Delivery and completion
+## Verification without redundant work
 
-Use three reviewable stages, each internally consistent:
+| Owner            | Required coverage                                                                                                                                                                                              |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Core/SDK review  | Actual ask vs probes; explicit allow/deny; unattended policy; valid decisions; missing/invalid output; failure/deadline; caller cancellation; multiple hooks; flags off/on; no saved grants.                   |
+| Server           | Direct permission requests await activation; existing saved-rule and permission routes still work.                                                                                                             |
+| TUI              | Real native prompt, reason/details, retained native choices, scoped/disposable actions, busy/error handling, keyboard/mouse, 44/112 columns, light/dark, CLI autoaccept and flags off/on.                      |
+| Pending rechecks | Session/action isolation, matching queue drain, repeated refresh, concurrency bound, changed rules, cancellation and competing human reply.                                                                    |
+| Conversation     | Original messages/question answers/proposals before and after compaction; reverts; both storage layouts; exclusion/provenance cases; large unrelated payload fixture.                                          |
+| Plugin/artifact  | Fresh manual default; explicit automatic opt-in; classifier/reviewer/both; native Allow Session and queue drain; fast rules; restart persistence; diagnostics; unsupported host; unchanged effective settings. |
 
-1. Early package-loader probe, then canonical settings resolution, sparse persistence, boundary normalization, and the new RPC contract.
-2. Complete UI cutover, production story, and removal of superseded settings methods/dialogs.
-3. Independent package configuration, release-script exclusion, documentation, and isolated artifact verification.
+Use existing production tests and fixtures instead of copying engine logic or running the same exhaustive matrix at every layer. Read the matching test skill first. Run focused `bun test` commands from the owning package, never the repository root. Use the TUI preload/renderer setup prescribed by its skill. Run the complete plugin suite with `bun run test` from `packages/plugins/permission-review` after cutover.
 
-The first stage may temporarily retain the current UI only while wiring the replacement; remove that transitional code before completing the work. No parallel settings implementation remains in the final change. If opening a PR, assess feature-flag requirements under repository rules; a necessary rollout flag must gate the new capability rather than preserve two settings stacks. Include the required animated SVG in the PR's Visual section.
+During iteration, use `bun typecheck` in changed packages. At each contribution boundary run affected packages' `bun run typecheck:tsc` and root `bun run check`. Run the combined check again after final integration. Repeat a test only for a new change, failure or concrete unresolved timing concern; do not repeat suites ten times by default.
 
-Completion means the consolidated settings work, previous effective user choices are preserved, verification passes, and the npm tarball is ready for review. Record its file list, checksum, exact host compatibility, and verification commands. Update the workstream checkpoint with the result and any concrete limitations.
+No public Protocol/HttpApi change is planned. If one becomes necessary, implement it at its owning layer, follow experimental naming and compatibility rules, then run `bun run generate` from `packages/client`; never hand-edit generated output.
 
-Stop before npm publication, release tagging, enabling publish automation, or replacing the installed client/service. Registry ownership and removal of the publication hold are later release decisions. No release credentials are needed for this work.
+After final source checks, run `bun run build`, `bun run pack`, then `bun run check:package <tarball> <clean-upstream-patched-binary>` in the plugin package. Use isolated configuration/storage and fixture providers. Exercise the real TUI story locally; use `bun run dev:live` only if a live-client check is explicitly needed, and never replace the elected server as a side effect of verification.
+
+## Completion and rollout gates
+
+- [ ] Four host extensions have focused, independently reviewable diffs and fresh tests against the recorded upstream base.
+- [ ] Native explanation rendering is reconciled with upstream work rather than duplicated.
+- [ ] Plugin has one implementation, unchanged user policy/settings, and no unsupported-host automatic approval.
+- [ ] Exact artifact passes on clean upstream plus only the documented contributions; remaining custom diff is inventoried.
+- [ ] Verification report and contribution descriptions are complete; publication status is explicit.
+
+Local readiness ends at these gates. Upstream PR review/merge and a compatible upstream release are separate tracked gates. Remove temporary patches from the integration branch only when their upstream replacements are present and the artifact passes again. Remove feature flags only through the upstream graduation process.
+
+Live migration is a later, coordinated host/plugin activation using the exact verified pair. Prepare rollback copies of the current executable, plugin selection and configuration; preserve existing state. Do not switch a running session to a partially compatible pair. If verification fails, restore the prior pair rather than retaining two runtime code paths. npm release remains on hold regardless of upstream merge status.
+
+If upstream rejects a required extension or changes its semantics, stop that contribution and update this plan with the concrete conflict. Do not sacrifice native prompts, queued approvals or original conversation evidence just to declare the plugin fork-free.
