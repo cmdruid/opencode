@@ -11,15 +11,37 @@ It works with the catalog shapes seen in practice:
 
 ## Install
 
-Place or link this directory under `~/.config/opencode/plugins/`, which OpenCode discovers automatically, or list it in `plugins`:
+On any machine, install straight from Git. There is no checkout, symlink or build step:
+
+```sh
+opencode plugin add 'git+https://github.com/cmdruid/opencode.git#custom::path:packages/plugins/model-sync'
+```
+
+This adds the plugin to your global configuration. It needs an OpenCode with the v2 plugin API (tested on v2.4.4), and it is not active until you have declared a provider to sync (see below). To keep a machine on a known version, put a commit hash in place of `custom` in the URL.
+
+`plugin add` writes the plugin as a plain string. To pass options, change that entry to the object form:
 
 ```jsonc
 {
-  "plugins": [{ "package": "/absolute/path/to/packages/plugins/model-sync", "options": {} }],
+  "plugins": [
+    {
+      "package": "git+https://github.com/cmdruid/opencode.git#custom::path:packages/plugins/model-sync",
+      "options": { "exclude": ["some-provider"] },
+    },
+  ],
 }
 ```
 
-The plugin is not activated merely by being present in the repository. Options are only available when the plugin is listed in `plugins`; an auto-discovered directory runs with the defaults.
+Options only apply when the plugin is listed in `plugins`.
+
+## Set up a new machine
+
+1. Install the plugin with the command above.
+2. Declare each provider in `opencode.jsonc` with its base URL, and no model list (see [What it syncs](#what-it-syncs)).
+3. Connect each provider's key as you would for any provider. The plugin reuses that connection, so a machine without the key gets a 401, reports it once, and keeps whatever models it had cached.
+4. Run `opencode models | grep <provider>` twice. A fresh machine has no cached catalog, so the first run may list only configured models (see [Timing](#timing)).
+
+Hand-written `models` entries are only needed for what a catalog cannot say, such as a custom variant or a model the catalog omits.
 
 ## What it syncs
 
@@ -78,6 +100,12 @@ This plugin runs before the host applies configuration. Your `models` entries th
 A provider listed under `providers` is synced even when its package is not OpenAI-compatible, as long as its catalog follows the same shape.
 
 ## Development
+
+To run a working copy instead of the installed one, link the directory where OpenCode discovers plugins, or list its path in `plugins`:
+
+```sh
+ln -s "$PWD" ~/.config/opencode/plugins/model-sync
+```
 
 ```sh
 bun test
