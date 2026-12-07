@@ -28,6 +28,8 @@ type Entry = {
   readonly outputs: readonly string[] | undefined
   readonly parameters: ReadonlySet<string> | undefined
   readonly efforts: readonly string[] | undefined
+  readonly tools: boolean | undefined
+  readonly vision: boolean | undefined
   readonly aliases: readonly string[]
   readonly cost: { input: number; output: number; read: number; write: number } | undefined
 }
@@ -36,6 +38,7 @@ type Price = Model.Info["cost"][number]["input"]
 
 const modalityOrder = ["text", "image", "audio", "video", "pdf"]
 const defaultEfforts = ["low", "medium", "high"]
+const generative = ["generate", "chat", "completion"]
 
 export function parse(providerID: string, body: unknown, filter: FilterOptions = {}) {
   const provider = Provider.ID.make(providerID)
@@ -81,22 +84,35 @@ function entry(record: unknown): Entry[] {
   const modality = typeof architecture.modality === "string" ? architecture.modality.split("->") : []
   const input = strings(architecture.input_modalities) ?? (modality[0] ? modality[0].split("+") : undefined)
   const outputs = strings(architecture.output_modalities) ?? (modality[1] ? modality[1].split("+") : undefined)
-  // `type` is PPQ's discriminator; elsewhere, a model that cannot emit text is not a chat model.
+  const capabilities = isObject(record.capabilities) ? record.capabilities : {}
+  const tasks = strings(record.tasks)
+  // Catalogs mark non-chat models in different ways: PPQ sets `type`, others list `tasks` or flag `capabilities.chat`
+  // (embeddings, transcription and speech models share the endpoint), and a model that cannot emit text is no chat model.
   if (typeof record.type === "string" && record.type !== "chat") return []
+  if (tasks && !tasks.some((task) => generative.includes(task))) return []
+  if (capabilities.chat === false) return []
   if (outputs && !outputs.includes("text")) return []
   const reasoning = isObject(record.reasoning) ? record.reasoning : {}
   const parameters = strings(record.supported_parameters)
   return [
     {
       id: record.id,
-      name: typeof record.name === "string" && record.name.length > 0 ? record.name : undefined,
-      family: typeof record.owned_by === "string" && record.owned_by.length > 0 ? record.owned_by : undefined,
-      context: positive(record.context_length, top.context_length, record.max_model_len, record.context_window),
+      name: text(record.name) ?? text(record.display_name),
+      family: text(record.owned_by),
+      context: positive(
+        record.context_length,
+        top.context_length,
+        record.max_model_len,
+        record.context_window,
+        record.max_context_tokens,
+      ),
       output: positive(top.max_completion_tokens, record.max_completion_tokens, record.max_output_tokens),
       input,
       outputs,
       parameters: parameters && new Set(parameters),
       efforts: strings(vendor?.reasoning_effort) ?? strings(reasoning.supported_efforts),
+      tools: typeof capabilities.tool_use === "boolean" ? capabilities.tool_use : undefined,
+      vision: typeof capabilities.vision === "boolean" ? capabilities.vision : undefined,
       aliases: [...(strings(record.aliases) ?? []), ...(strings(vendor?.aliases) ?? [])].filter(
         (alias) => alias !== record.id,
       ),
@@ -117,7 +133,9 @@ function vendorExtension(record: Json) {
 function toModel(providerID: Provider.ID, id: string, item: Entry): Published {
   const base = Model.Info.default(providerID, Model.ID.make(id))
   const parameters = item.parameters
-  const input = modalities(item.input)
+  const input = modalities(
+    item.input ?? (item.vision === undefined ? undefined : item.vision ? ["text", "image"] : ["text"]),
+  )
   const output = modalities(item.outputs)
   const reasoning = reasoningOf(item)
   return {
@@ -128,8 +146,8 @@ function toModel(providerID: Provider.ID, id: string, item: Entry): Published {
     // Leave time.released at its default. The desktop model picker hides a dated model unless it is the newest
     // in its family from the last six months.
     capabilities: {
-      // Without `supported_parameters` the catalog says nothing about tools; keep the default.
-      tools: parameters ? parameters.has("tools") : base.capabilities.tools,
+      // Without `supported_parameters` or a tool flag the catalog says nothing about tools; keep the default.
+      tools: parameters ? parameters.has("tools") : (item.tools ?? base.capabilities.tools),
       input: input.length > 0 ? input : base.capabilities.input,
       output: output.length > 0 ? output : base.capabilities.output,
       ...(parameters?.has("temperature") ? { temperature: true } : {}),
@@ -208,6 +226,10 @@ function perToken(value: unknown) {
 function positive(...values: unknown[]) {
   const found = values.find((value) => typeof value === "number" && Number.isFinite(value) && value > 0)
   return typeof found === "number" ? Math.floor(found) : undefined
+}
+
+function text(value: unknown) {
+  return typeof value === "string" && value.length > 0 ? value : undefined
 }
 
 function strings(value: unknown) {

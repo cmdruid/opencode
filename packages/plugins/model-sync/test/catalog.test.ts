@@ -91,6 +91,25 @@ describe("generic OpenAI-compatible catalogs", () => {
   })
 })
 
+describe("task-tagged catalogs", () => {
+  test("keeps only models that generate text", async () => {
+    expect(ids(parse("tasked", await fixture("tasks")))).toEqual(["chat-small", "chat-vision-reasoner"])
+  })
+
+  test("reads the display name, limits and capability flags", async () => {
+    const models = parse("tasked", await fixture("tasks"))
+    expect(find(models, "chat-small")).toMatchObject({
+      name: "Chat Small",
+      limit: { context: 131072, output: 65536 },
+      capabilities: { tools: true, input: ["text"] },
+      variants: [],
+    })
+    const reasoner = find(models, "chat-vision-reasoner")
+    expect(reasoner.capabilities).toMatchObject({ tools: false, input: ["text", "image"] })
+    expect(plain(reasoner.variants.map((variant) => variant.id))).toEqual(["high", "medium", "low"])
+  })
+})
+
 describe("merge", () => {
   const existing = parse("p", { data: [{ id: "a", name: "Old A", context_length: 10 }, { id: "stale" }] })
   const fetched = parse("p", { data: [{ id: "a", name: "New A", context_length: 20 }, { id: "b" }] })

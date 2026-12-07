@@ -6,6 +6,7 @@ It works with the catalog shapes seen in practice:
 
 - **OpenRouter and PPQ:** OpenRouter-style records with `context_length`, `architecture`, `supported_parameters` and `pricing`, in either per-token or per-million units.
 - **Gateways with extras:** a vendor object beside the standard fields can carry `aliases` and `reasoning_effort` levels.
+- **Task-tagged catalogs:** records with `tasks`, `display_name` and `capabilities` flags (`chat`, `tool_use`, `vision`). Embedding, transcription and speech models are skipped; only models that generate text are published.
 - **Bare OpenAI servers:** `{ "data": [{ "id": "…" }] }` still works. A field the catalog omits keeps OpenCode's default instead of a guess.
 
 ## Install

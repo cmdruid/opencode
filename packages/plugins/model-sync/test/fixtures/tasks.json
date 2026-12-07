@@ -1,0 +1,30 @@
+{
+  "object": "list",
+  "data": [
+    {
+      "id": "chat-small",
+      "object": "model",
+      "display_name": "Chat Small",
+      "owned_by": "example",
+      "context_window": 131072,
+      "max_context_tokens": 131072,
+      "max_completion_tokens": 65536,
+      "capabilities": { "chat": true, "reasoning": false, "tool_use": true, "vision": false },
+      "tasks": ["generate"]
+    },
+    {
+      "id": "chat-vision-reasoner",
+      "object": "model",
+      "display_name": "Chat Vision Reasoner",
+      "owned_by": "example",
+      "context_window": 262144,
+      "capabilities": { "chat": true, "reasoning": true, "tool_use": false, "vision": true },
+      "reasoning": { "default_effort": "medium", "supported_efforts": ["high", "medium", "low"] },
+      "tasks": ["generate"]
+    },
+    { "id": "speech-to-text", "object": "model", "display_name": "Speech to Text", "tasks": ["transcribe"] },
+    { "id": "embedder", "object": "model", "display_name": "Embedder", "tasks": ["embed"] },
+    { "id": "text-to-speech", "object": "model", "display_name": "Text to Speech", "tasks": ["speech"] },
+    { "id": "flagged-off", "object": "model", "capabilities": { "chat": false } }
+  ]
+}
