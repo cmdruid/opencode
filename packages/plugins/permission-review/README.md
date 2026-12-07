@@ -172,13 +172,22 @@ The selected provider receives:
 - your additional policy text;
 - up to four relevant earlier tool-result excerpts of up to 6000 characters each. Tool output is evidence, not authorization.
 
-User messages and answers come from persisted history, so they survive compaction. Reverted or queued messages, assistant reasoning and summaries, unrelated assistant prose, the current tool's result and future "Always allow" patterns are excluded. Evidence over 48 000 characters goes to you instead of being shortened. Subagents do not inherit their parent's authorization.
+User messages and answers come from persisted history, so they survive compaction. Reverted or queued messages, assistant reasoning and summaries, unrelated assistant prose, the current tool's result and future "Always allow" patterns are excluded. Subagents do not inherit their parent's authorization.
+
+Evidence is limited to 48 000 characters. Your messages, your answers and the current request are never shortened; if they alone exceed the limit, the request goes to you. Everything else is context that is included whole or left out, in this order:
+
+1. the assistant messages before your three newest messages;
+2. Allow Session examples, newest first;
+3. the assistant messages before your older messages, newest first;
+4. tool-result excerpts.
+
+The reviewer is told which of your replies lost their preceding assistant message and how many examples were left out, and is instructed to escalate a request that depends on such a reply. In a long session this means old short replies such as "proceed" can stop counting as authorization; restate the instruction if a request you expected to pass comes to you.
 
 Models can still be fooled by prompt injection. Model confidence or agreement is not proof of authorization.
 
 ## Allow Session, history and diagnostics
 
-**Allow Session** on a native prompt approves that request once and remembers it as an example: exact action, resources, metadata, tool input, directory and your latest message. Later requests in the same session are still reviewed, with up to 20 same-action examples as evidence; new effects, different targets or later restrictions need fresh authorization. Allow Session also rechecks requests already queued for the same session and action; only approvals settle them. **Allow once**, model decisions and **Always allow** do not create examples. Inspect or revoke examples in **Activity → Remembered approvals**. They survive reloads, do not carry over to child sessions or forks, and are not removed when a session is deleted.
+**Allow Session** on a native prompt approves that request once and remembers it as an example: exact action, resources, metadata, tool input, directory and your latest message. Later requests in the same session are still reviewed, with up to 20 same-action examples as evidence, newest first, as far as the evidence limit allows; new effects, different targets or later restrictions need fresh authorization. Allow Session also rechecks requests already queued for the same session and action; only approvals settle them, and a new example can displace an older assistant message from the evidence, so a rechecked request can still come to you. **Allow once**, model decisions and **Always allow** do not create examples. Inspect or revoke examples in **Activity → Remembered approvals**. They survive reloads, do not carry over to child sessions or forks, and are not removed when a session is deleted.
 
 **Review history** shows the latest 50 assessments for the session: fast-rule or model path, reasons, raw scores and reviewer outcomes. History is kept for at most **500 records, 20 MiB or 14 days** across all sessions, with each record capped at 256 KiB. Remembered approvals and settings are not pruned.
 

@@ -6,6 +6,7 @@ import { Permission } from "../../schema/src/permission"
 import { SessionID } from "../../schema/src/session-id"
 import { SessionMessage } from "../../schema/src/session-message"
 import type { Generate } from "../../schema/src/generate"
+import type { SessionAuthorization } from "../../schema/src/session-authorization"
 import { AbsolutePath } from "../../schema/src/schema"
 import { DateTime, Deferred, Effect, Exit, Fiber } from "effect"
 import { TestClock } from "effect/testing"
@@ -461,6 +462,7 @@ it.effect("chat and fallback accept a single fenced JSON decision across provide
         expect(yield* review(fixture.ctx, event, { ...options, mode: "chat" })).toEqual({
           decision,
           reason: "Scoped request",
+          evidence: expect.any(Object),
         })
         const result = yield* review(fixture.ctx, event, { ...options, mode: "decision", fallback })
         expect(result.fallback).toMatchObject({
@@ -543,7 +545,11 @@ it.effect("chat review supplies exact action and user evidence and accepts all t
   Effect.gen(function* () {
     for (const decision of ["approve", "deny", "escalate"] as const) {
       const fixture = context(JSON.stringify({ decision, reason: "Policy assessment" }))
-      expect(yield* review(fixture.ctx, event, options)).toEqual({ decision, reason: "Policy assessment" })
+      expect(yield* review(fixture.ctx, event, options)).toEqual({
+        decision,
+        reason: "Policy assessment",
+        evidence: expect.any(Object),
+      })
       expect(fixture.prompts[0]).toContain("Inspect this checkout")
       expect(fixture.prompts[0]).toContain('"command":"git status"')
       expect(fixture.prompts[0]).not.toContain('"save":')
@@ -583,13 +589,22 @@ it.effect("both reviewer adapters receive exact remembered examples and their sc
       const prompt = mode === "chat" ? fixture.prompts[0] : fixture.decisions[0].questions[0].instructions
       expect(prompt).toContain("Later user restrictions override earlier approvals")
       expect(prompt).toContain("New targets or materially different effects still require authorization")
-      const oversized = context("")
-      expect(
-        (yield* review(oversized.ctx, event, { ...options, mode }, [{ ...approval, resources: ["x".repeat(48_001)] }]))
-          .decision,
-      ).toBe("escalate")
-      expect(oversized.prompts).toEqual([])
-      expect(oversized.decisions).toEqual([])
+      // An approval too large for the budget is left out whole; the user's task is still reviewed.
+      const oversized = context('{"decision":"escalate","reason":"Uncertain"}')
+      const result = yield* review(oversized.ctx, event, { ...options, mode }, [
+        { ...approval, resources: ["x".repeat(48_001)] },
+      ])
+      expect(result.evidence).toMatchObject({ sessionApprovalsOmitted: 1 })
+      const reduced =
+        mode === "chat"
+          ? oversized.prompts[0].split("Evidence (JSON):\n")[1]
+          : oversized.decisions[0].input.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("")
+      expect(JSON.parse(reduced).sessionApprovals).toBeUndefined()
+      expect(JSON.parse(reduced).sessionApprovalsOmitted).toBe(1)
+      expect(reduced).not.toContain("x".repeat(100))
+      expect(mode === "chat" ? oversized.prompts[0] : oversized.decisions[0].questions[0].instructions).not.toContain(
+        "Session approvals are explicit user choices",
+      )
     }
   }),
 )
@@ -821,7 +836,7 @@ it.effect("compact presentation preserves reviewer details and scores separately
     expect(result.reason).toContain(reason)
     expect(fixture.prompts[0]).toContain("at most 120 characters")
     const chat = yield* review(fixture.ctx, event, { ...options, mode: "chat" })
-    expect(chat).toEqual({ decision: "escalate", summary, details, reason })
+    expect(chat).toEqual({ decision: "escalate", summary, details, reason, evidence: expect.any(Object) })
     expect(presentation(chat)).toBe(`Review: Escalate\n\nReason: ${summary}\n\n\`\`\`\n${details}\n\`\`\``)
     expect(presentation(result, true)).toContain("Your decision is required in shadow mode.")
   }),
@@ -886,5 +901,256 @@ it.effect("assistant proposals explain short replies without becoming independen
     const count = fixture.decisions.length
     expect((yield* review(ctx, event, { ...options, mode: "decision" })).decision).toBe("escalate")
     expect(fixture.decisions.length).toBe(count)
+  }),
+)
+
+// Raw text sizes measured from one long session whose required evidence crossed the review budget.
+// With 20 remembered approvals this fixture is about 4,000 characters over; the oldest proposal is 6,150.
+const measured = {
+  replies: [434, 175, 113, 472, 89, 159, 95, 52, 569, 131, 127, 80, 208, 62, 38, 214, 120, 5652],
+  proposals: [0, 6150, 1207, 4259, 4352, 1914, 204, 0, 1215, 760, 1093, 1718, 755, 799, 723, 816, 221, 2066],
+}
+
+function longSession(
+  text: string,
+  entries: readonly SessionAuthorization.Entry[],
+  answers: Generate.DecisionAnswer[] = [],
+) {
+  const fixture = context(text, answers)
+  return {
+    ...fixture,
+    ctx: {
+      ...fixture.ctx,
+      experimental: {
+        ...fixture.ctx.experimental,
+        session: { ...fixture.ctx.experimental.session, authorization: () => Effect.succeed(entries) },
+      },
+    },
+  }
+}
+
+function replies(sizes = measured) {
+  return sizes.replies.map((size, index) => ({
+    type: "message" as const,
+    id: SessionMessage.ID.make(`msg_user_${index}`),
+    at: index * 10,
+    text: `reply ${index} `.padEnd(size, "r"),
+    ...(sizes.proposals[index]
+      ? {
+          proposal: {
+            id: SessionMessage.ID.make(`msg_assistant_${index}`),
+            text: `proposal ${index} `.padEnd(sizes.proposals[index], "p"),
+          },
+        }
+      : {}),
+  }))
+}
+
+function remembered(count: number, size = 210) {
+  return Array.from({ length: count }, (_, index): SessionApproval => {
+    const command = `approved ${index} `.padEnd(size, "a")
+    return {
+      requestID: `per_remembered_${index}`,
+      sessionID: event.request.sessionID,
+      action: "shell",
+      resources: [command],
+      directory: "/project",
+      toolCalls: [{ name: "shell", input: { command } }],
+      afterUserMessageID: "msg_user_17",
+      // Newest first, as the plugin supplies them.
+      at: 1_000 - index,
+    }
+  })
+}
+
+it.effect("a long session drops its oldest proposals instead of escalating every request", () =>
+  Effect.gen(function* () {
+    const entries = replies()
+    const approvals = remembered(20)
+    const fixture = longSession('{"decision":"approve","reason":"Authorized inspection"}', entries)
+    const result = yield* review(fixture.ctx, event, options, approvals)
+    expect(result.decision).toBe("approve")
+    const raw = fixture.prompts[0].split("Evidence (JSON):\n")[1]
+    expect(raw.length).toBeLessThanOrEqual(48_000)
+    const evidence = JSON.parse(raw)
+    expect(evidence.authorization.map((entry: { text: string }) => entry.text)).toEqual(
+      entries.map((entry) => entry.text),
+    )
+    expect(evidence.sessionApprovals).toEqual(approvals)
+    expect(evidence.sessionApprovalsOmitted).toBeUndefined()
+    expect(
+      evidence.authorization.flatMap((entry: { proposalOmitted?: boolean }, index: number) =>
+        entry.proposalOmitted ? [index] : [],
+      ),
+    ).toEqual([1])
+    expect(evidence.authorization[1].proposal).toBeUndefined()
+    expect(
+      evidence.authorization.slice(-3).map((entry: { proposal?: { text: string } }) => entry.proposal?.text),
+    ).toEqual(entries.slice(-3).map((entry) => entry.proposal?.text))
+    expect(result.evidence).toEqual({
+      chars: raw.length,
+      proposalsOmitted: 1,
+      sessionApprovalsOmitted: 0,
+      observationsOmitted: 0,
+    })
+  }),
+)
+
+const approve = '{"decision":"approve","reason":"Authorized inspection"}'
+const sent = (prompts: string[]) => prompts[0].split("Evidence (JSON):\n")[1]
+
+it.effect("classifier and chat fallback receive the same reduced evidence and the omission guidance", () =>
+  Effect.gen(function* () {
+    const fixture = longSession(approve, replies(), [uncertain])
+    const result = yield* review(
+      fixture.ctx,
+      event,
+      { ...options, mode: "decision", fallback, minConfidence: 0.95 },
+      remembered(20),
+    )
+    const classified = fixture.decisions[0].input.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("")
+    expect(sent(fixture.prompts)).toBe(classified)
+    expect(classified).toContain('"proposalOmitted":true')
+    expect(result.evidence?.chars).toBe(classified.length)
+    for (const guidance of [fixture.prompts[0], fixture.decisions[0].questions[0].instructions]) {
+      expect(guidance).toContain("what that reply accepted is unknown")
+      expect(guidance).toContain("An omitted proposal never grants or widens authorization")
+    }
+  }),
+)
+
+it.effect("required evidence at the budget is reviewed; one character more escalates without a model call", () =>
+  Effect.gen(function* () {
+    // No proposal can be kept, so the evidence is the required core plus one marker per reply.
+    const entries = (pad: number) => replies({ replies: [40, 40, 40 + pad], proposals: [48_001, 48_001, 48_001] })
+    const probe = longSession(approve, entries(0))
+    const core = (yield* review(probe.ctx, event, options)).evidence?.chars ?? 0
+    const exact = longSession(approve, entries(48_000 - core))
+    expect(yield* review(exact.ctx, event, options)).toMatchObject({
+      decision: "approve",
+      evidence: { chars: 48_000, proposalsOmitted: 3 },
+    })
+    expect(sent(exact.prompts).length).toBe(48_000)
+    const over = longSession(approve, entries(48_001 - core))
+    expect(yield* review(over.ctx, event, options)).toEqual({
+      decision: "escalate",
+      reason: "Required permission review evidence exceeds its budget; please review the request.",
+      evidence: { chars: 48_001, proposalsOmitted: 3, sessionApprovalsOmitted: 0, observationsOmitted: 0 },
+    })
+    expect(over.prompts).toEqual([])
+    expect(over.decisions).toEqual([])
+  }),
+)
+
+it.effect("a restriction in user text survives when every optional item is left out", () =>
+  Effect.gen(function* () {
+    const entries = [
+      {
+        type: "message" as const,
+        id: SessionMessage.ID.make("msg_restriction"),
+        at: 1,
+        text: "Inspect only. Never modify any file.",
+      },
+      {
+        type: "message" as const,
+        id: SessionMessage.ID.make("msg_reply"),
+        at: 2,
+        text: "ok",
+        proposal: { id: SessionMessage.ID.make("msg_plan"), text: "p".repeat(48_001) },
+      },
+    ]
+    const fixture = longSession(approve, entries)
+    const result = yield* review(fixture.ctx, event, options, remembered(2, 30_000))
+    expect(result.evidence).toMatchObject({ proposalsOmitted: 1, sessionApprovalsOmitted: 2 })
+    const evidence = JSON.parse(sent(fixture.prompts))
+    expect(evidence.authorization).toEqual([
+      entries[0],
+      { type: "message", id: entries[1].id, at: 2, text: "ok", proposalOmitted: true },
+    ])
+    expect(evidence.sessionApprovals).toBeUndefined()
+    expect(evidence.sessionApprovalsOmitted).toBe(2)
+    expect(fixture.prompts[0]).not.toContain("Session approvals are explicit user choices")
+  }),
+)
+
+it.effect("remembered approvals fit newest first, whole, with the rest counted", () =>
+  Effect.gen(function* () {
+    const approvals = remembered(20, 1_500)
+    const fixture = longSession(approve, replies({ replies: [40], proposals: [0] }))
+    // Supplied oldest first: priority follows each approval's time, not its position.
+    yield* review(fixture.ctx, event, options, approvals.toReversed())
+    expect(sent(fixture.prompts).length).toBeLessThanOrEqual(48_000)
+    const evidence = JSON.parse(sent(fixture.prompts))
+    const kept = evidence.sessionApprovals.length
+    expect(kept).toBeGreaterThan(0)
+    expect(kept).toBeLessThan(20)
+    expect(evidence.sessionApprovals).toEqual(approvals.slice(0, kept))
+    expect(evidence.sessionApprovalsOmitted).toBe(20 - kept)
+  }),
+)
+
+it.effect("an item too large for the budget is skipped and later, smaller items are still added", () =>
+  Effect.gen(function* () {
+    const approvals = remembered(3)
+    const entries = replies({ replies: [40, 40], proposals: [500, 48_001] })
+    const fixture = longSession(approve, entries)
+    yield* review(fixture.ctx, event, options, [
+      { ...approvals[0], resources: ["x".repeat(48_001)] },
+      ...approvals.slice(1),
+    ])
+    const evidence = JSON.parse(sent(fixture.prompts))
+    expect(evidence.sessionApprovals).toEqual(approvals.slice(1))
+    expect(evidence.sessionApprovalsOmitted).toBe(1)
+    expect(evidence.authorization[0].proposal).toEqual(entries[0].proposal)
+    expect(evidence.authorization[1].proposal).toBeUndefined()
+    expect(evidence.authorization[1].proposalOmitted).toBe(true)
+  }),
+)
+
+it.effect("an approval that cannot fit does not stand in for a missing user task", () =>
+  Effect.gen(function* () {
+    for (const mode of ["chat", "decision"] as const) {
+      const fixture = longSession(
+        approve,
+        [{ type: "message", id: SessionMessage.ID.make("msg_blank"), at: 1, text: "  " }],
+        [uncertain],
+      )
+      const result = yield* review(fixture.ctx, event, { ...options, mode, fallback }, [
+        { ...remembered(1)[0], resources: ["x".repeat(48_001)] },
+      ])
+      expect(result.decision).toBe("escalate")
+      expect(result.reason).toContain("no saved session approval fits the review budget")
+      expect(fixture.prompts).toEqual([])
+      expect(fixture.decisions).toEqual([])
+    }
+  }),
+)
+
+it.effect("question replies do not take a place among the three newest messages", () =>
+  Effect.gen(function* () {
+    const question = (index: number): SessionAuthorization.Entry => ({
+      type: "question",
+      id: SessionMessage.ID.make(`msg_question_${index}`),
+      toolCallID: `call_question_${index}`,
+      at: 100 + index,
+      responses: [
+        {
+          question: { question: "Continue?", header: "Next", options: [{ label: "Yes", description: "Carry on" }] },
+          answers: ["Yes"],
+        },
+      ],
+    })
+    const entries = replies({ replies: [40, 40, 40, 40, 40], proposals: [5_000, 5_000, 5_000, 5_000, 5_000] })
+    const fixture = longSession(approve, [...entries, question(0), question(1)])
+    // Three 5,000-character proposals and 19 approvals fill the budget; had the two question replies
+    // counted as newest messages, the proposal for the third-newest message would be dropped as well.
+    yield* review(fixture.ctx, event, options, remembered(20, 700))
+    const evidence = JSON.parse(sent(fixture.prompts))
+    expect(
+      evidence.authorization.map((entry: { proposal?: unknown; proposalOmitted?: boolean }) =>
+        entry.proposalOmitted ? "omitted" : entry.proposal ? "kept" : "none",
+      ),
+    ).toEqual(["omitted", "omitted", "kept", "kept", "kept", "none", "none"])
+    expect(evidence.sessionApprovals.length).toBe(19)
   }),
 )

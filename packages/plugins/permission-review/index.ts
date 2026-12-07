@@ -1,6 +1,6 @@
 import { Plugin } from "@opencode/plugin/effect"
 import type { RpcRegistration } from "@opencode/plugin/effect/rpc"
-import { Clock, Effect, Option, Schema, Schedule, Stream } from "effect"
+import { Clock, Effect, Option, Schema, Schedule, Stream, Struct } from "effect"
 import path from "node:path"
 import type { AssertInput } from "@opencode/plugin/permission"
 import { Assessment, Contract, FallbackMode, ReviewMode, ReviewWith, Selection, SessionApproval } from "./contract.js"
@@ -363,7 +363,7 @@ export default Plugin.define({
           shadow,
           at: completed,
           durationMs: completed - started,
-          ...result,
+          ...Struct.omit(result, ["evidence"]),
           ...(result.fallback && values.fallback
             ? { fallback: { ...result.fallback, model: values.fallback.model } }
             : {}),
@@ -372,6 +372,8 @@ export default Plugin.define({
             pluginVersion: manifest.version,
             policyVersion: 2,
             calls: trace.calls,
+            // Sizes and omission counts only; the evidence itself is in the captured calls.
+            ...(result.evidence ? { evidence: result.evidence } : {}),
             redacted: trace.calls.some((call) => call.redacted),
             truncated: trace.calls.some((call) => call.truncated),
             policy: {

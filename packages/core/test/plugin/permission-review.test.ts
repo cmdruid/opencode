@@ -52,6 +52,14 @@ for (const shadow of [true, false]) {
           shadow,
           reason: "Fixture assessment",
           durationMs: expect.any(Number),
+          diagnostics: {
+            evidence: {
+              chars: expect.any(Number),
+              proposalsOmitted: 0,
+              sessionApprovalsOmitted: 0,
+              observationsOmitted: 0,
+            },
+          },
         })
       }),
     )
