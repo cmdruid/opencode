@@ -39,9 +39,9 @@ The host supplies the plugin SDK, Effect, Solid and OpenTUI runtimes. This packa
 2. Install the tarball into its own versioned directory, outside any workspace:
 
    ```sh
-   dir=~/.local/share/opencode/plugins/auto-permissions-0.1.0-beta.0
+   dir=~/.local/share/opencode/plugins/auto-permissions-0.1.0-beta.1
    mkdir -p "$dir" && cd "$dir"
-   bun add /tmp/auto-permissions/cmdcode-opencode-auto-permissions-0.1.0-beta.0.tgz
+   bun add /tmp/auto-permissions/cmdcode-opencode-auto-permissions-0.1.0-beta.1.tgz
    ```
 
    A separate directory per version makes rollback a one-line config change (see [OPERATIONS.md](OPERATIONS.md#upgrade-and-rollback)).
@@ -52,7 +52,7 @@ The host supplies the plugin SDK, Effect, Solid and OpenTUI runtimes. This packa
    {
      "plugins": [
        {
-         "package": "/home/you/.local/share/opencode/plugins/auto-permissions-0.1.0-beta.0/node_modules/@cmdcode/opencode-auto-permissions",
+         "package": "/home/you/.local/share/opencode/plugins/auto-permissions-0.1.0-beta.1/node_modules/@cmdcode/opencode-auto-permissions",
          "options": {
            "model": { "providerID": "your-provider", "id": "your-decision-model" },
            "mode": "decision",

@@ -590,7 +590,7 @@
     },
     "packages/plugins/permission-review": {
       "name": "@cmdcode/opencode-auto-permissions",
-      "version": "0.1.0-beta.0",
+      "version": "0.1.0-beta.1",
       "devDependencies": {
         "@opencode/core": "workspace:*",
         "@opencode/theme": "workspace:*",
