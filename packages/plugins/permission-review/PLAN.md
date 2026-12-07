@@ -1,6 +1,6 @@
 # Plan: degrade optional review evidence instead of escalating
 
-Status: steps 1 to 7 done and uncommitted on branch `evidence-budget` (off `custom`). Step 8, the release, is not started. Target release `0.1.0-beta.1`.
+Status: steps 1 to 7 are committed on branch `evidence-budget` (off `custom`). `0.1.0-beta.1` is packed, verified, installed locally and loaded by the server. The live check is still open. Nothing is pushed or published.
 
 ## Problem
 
@@ -119,7 +119,7 @@ Cost note for any re-run: each replay sends 30,000 to 55,000 characters to the p
 5. Done. Add the remaining tests.
 6. Done. Update `README.md` (evidence and Allow Session sections) and `OPERATIONS.md` (troubleshooting rows).
 7. Done. Run the gates.
-8. Not started. Release `0.1.0-beta.1` and verify live.
+8. Partly done. Release `0.1.0-beta.1` and verify live: see the release record below.
 
 ### Verification so far
 
@@ -167,6 +167,16 @@ Then `bun run check` from the repository root. `bun run check:package` needs a p
 3. Repoint the plugin `package` path in the server config and restart the server. The agent asks before editing the config.
 4. In a session that was over budget, confirm a `shell` request reaches the classifier and that Review history shows the evidence summary.
 5. Check Review history for requests the model escalated because an omitted proposal left a reply unresolved. If these are common, revisit the ordering of older proposals.
+
+### Release record
+
+- Tarball `cmdcode-opencode-auto-permissions-0.1.0-beta.1.tgz`, SHA-256 `4e465ae5d4aee8ac1135d32260a3625ae8f891ec6143d7a793f0610c4d52fccd`.
+- `bun run check:package` passed against the installed `custom`-fork binary.
+- Installed into its own versioned directory beside `0.1.0-beta.0`, which is left in place for rollback.
+- The server config was backed up, repointed and the server restarted while no session was busy. The plugin loaded with no errors, and its settings, session selection, remembered approvals and history read back unchanged over RPC.
+- Open: items 4 and 5 above. They need a real `shell` request in the over-budget session, and the provider's usage limit had been reached when the release was made.
+
+Install note: in a directory whose parent has its own `package.json`, a bare `bun add <tarball>` in a new empty directory installs into the parent. Write the version directory's `package.json` first, then run `bun install`.
 
 ## Risks
 
