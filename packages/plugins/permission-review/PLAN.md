@@ -1,6 +1,6 @@
 # Plan: degrade optional review evidence instead of escalating
 
-Status: steps 1 to 7 are committed on branch `evidence-budget` (off `custom`). `0.1.0-beta.1` is packed, verified, installed locally and loaded by the server. The live check is still open. Nothing is pushed or published.
+Status: steps 1 to 7 are committed on branch `evidence-budget` (off `custom`). `0.1.0-beta.2` is packed, verified, installed locally and loaded by the server. The live check is still open. Nothing is pushed or published.
 
 ## Problem
 
@@ -174,6 +174,7 @@ Then `bun run check` from the repository root. `bun run check:package` needs a p
 - `bun run check:package` passed against the installed `custom`-fork binary.
 - Installed into its own versioned directory beside `0.1.0-beta.0`, which is left in place for rollback.
 - The server config was backed up, repointed and the server restarted while no session was busy. The plugin loaded with no errors, and its settings, session selection, remembered approvals and history read back unchanged over RPC.
+- `0.1.0-beta.2` followed the next day with the same evidence handling. It adds the provider's own message to the "Permission reviewer unavailable" reason and corrects the README install steps. Tarball `cmdcode-opencode-auto-permissions-0.1.0-beta.2.tgz`, SHA-256 `ca7faa177ad04f40e119aa4eb7343bdbab23bee325272a61febc18963d00226c`; `bun run check:package` passed; installed beside `0.1.0-beta.1` and loaded after a restart with no session busy.
 - Open: items 4 and 5 above. They need a real `shell` request in the over-budget session, and the provider's usage limit had been reached when the release was made.
 
 Install note: in a directory whose parent has its own `package.json`, a bare `bun add <tarball>` in a new empty directory installs into the parent. Write the version directory's `package.json` first, then run `bun install`.
