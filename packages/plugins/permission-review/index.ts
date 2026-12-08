@@ -4,7 +4,7 @@ import { Clock, Effect, Option, Schema, Schedule, Stream, Struct } from "effect"
 import path from "node:path"
 import type { AssertInput } from "@opencode/plugin/permission"
 import { Assessment, Contract, FallbackMode, ReviewMode, ReviewWith, Selection, SessionApproval } from "./contract.js"
-import { Options, presentation, review } from "./review.js"
+import { Options, presentation, refusal, review } from "./review.js"
 import { autoAllow } from "./rules.js"
 import { capture, diagnostics } from "./diagnostics.js"
 import manifest from "./package.json"
@@ -348,7 +348,7 @@ export default Plugin.define({
               decision: "escalate" as const,
               reason: Option.isSome(Schema.decodeUnknownOption(MissingModel)(error))
                 ? `${backend === "decision" ? "Classifier" : "Reviewer"} model ${configuredModel.providerID}/${configuredModel.id} is unavailable; check Model and Connection in permission settings.`
-                : "Permission reviewer unavailable; please review the request.",
+                : `Permission reviewer unavailable${refusal(error)}; please review the request.`,
             }),
           ),
         )

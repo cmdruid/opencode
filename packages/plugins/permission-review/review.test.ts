@@ -870,6 +870,18 @@ it.effect("compact presentation bounds legacy prose without changing the recorde
     const failed = context(Effect.fail("Unavailable"), [uncertain])
     const unavailable = yield* review(failed.ctx, event, { ...options, mode: "decision", fallback })
     expect(presentation(unavailable)).toContain("Reviewer: Unavailable")
+    const refused = context(
+      Effect.fail({
+        _tag: "Generate.ProviderRequestError",
+        providerID: "test",
+        reason: "rate_limit",
+        message: "Usage limit reached",
+      }),
+      [uncertain],
+    )
+    expect(presentation(yield* review(refused.ctx, event, { ...options, mode: "decision", fallback }))).toContain(
+      "Reason: Chat fallback unavailable (test: Usage limit reached).",
+    )
   }),
 )
 

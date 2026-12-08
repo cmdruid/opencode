@@ -1,6 +1,7 @@
 import { expect } from "bun:test"
 import { Permission } from "@opencode/schema/permission"
 import { Model } from "@opencode/schema/model"
+import { Generate } from "@opencode/core/generate"
 import { Plugin } from "@opencode/core/plugin"
 import { PluginHooks } from "@opencode/core/plugin/hooks"
 import { PluginHost } from "@opencode/core/plugin/host"
@@ -207,6 +208,51 @@ for (const trial of [
           probabilities: [{ value: "approve", probability: trial.confidence }],
           threshold: 0.98,
         },
+      })
+    }),
+  )
+}
+
+for (const trial of [
+  {
+    name: "a provider refusal names the provider and what it said",
+    error: new Generate.ProviderRequestError({
+      providerID: "test",
+      reason: "rate_limit",
+      message: "Usage limit reached",
+      status: 403,
+    }),
+    reason: "Permission reviewer unavailable (test: Usage limit reached); please review the request.",
+  },
+  {
+    name: "any other reviewer failure stays generic",
+    error: new Generate.InvalidRequestError({ message: "internal detail" }),
+    reason: "Permission reviewer unavailable; please review the request.",
+  },
+]) {
+  it.live(trial.name, () =>
+    Effect.gen(function* () {
+      const plugins = yield* Plugin.Service
+      const hooks = yield* PluginHooks.Service
+      const host = yield* PluginHost.make(plugins, reviewer.id)
+      const session = yield* host.session.create({ title: "Provider failure trial" })
+      yield* addUserTask(session.id, "Inspect this checkout")
+      yield* reviewer.effect({
+        ...host,
+        options: { model: Model.Ref.parse("test/reviewer"), mode: "decision", shadow: false },
+        experimental: {
+          ...host.experimental,
+          generate: { ...host.experimental.generate, decisions: () => Effect.fail(trial.error) },
+        },
+      })
+      yield* host.storage.set(`selection/${session.id}`, { preset: "auto", mode: "auto" })
+      const event = yield* hooks.trigger("permission", "experimental.review", {
+        request: { id: Permission.ID.create(), sessionID: session.id, action: "read", resources: ["src/index.ts"] },
+      })
+      expect(event.result).toEqual({ decision: "escalate", reason: `Review: Escalate\n\nReason: ${trial.reason}` })
+      expect(yield* host.storage.get(`review/${event.request.id}`)).toMatchObject({
+        decision: "escalate",
+        reason: trial.reason,
       })
     }),
   )

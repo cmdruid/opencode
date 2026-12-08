@@ -12,6 +12,21 @@ const ResponseDecision = Schema.Struct({
   details: Schema.String.pipe(Schema.optional),
 })
 
+const ProviderRefusal = Schema.Struct({
+  _tag: Schema.Literal("Generate.ProviderRequestError"),
+  providerID: Schema.String,
+  reason: Schema.String,
+  message: Schema.String,
+})
+
+/** " (provider: what it said)" when a provider refused or failed a review call; empty for any other failure. */
+export function refusal(error: unknown) {
+  return Schema.decodeUnknownOption(ProviderRefusal)(error).pipe(
+    Option.map((failed) => ` (${failed.providerID}: ${failed.message.trim() || failed.reason})`),
+    Option.getOrElse(() => ""),
+  )
+}
+
 const instructions = `You review a proposed tool permission request on the user's behalf.
 Choose approve, deny, or escalate. Your decision covers exactly this request, never future requests.
 Approve only when the evidence establishes that the action is within the user's authorized task and its effects are understood.
@@ -215,10 +230,10 @@ export const review = Effect.fn("PermissionReview.classify")(function* (
             status: "invalid" as const,
           }
     }),
-    Effect.catch(() =>
+    Effect.catch((error) =>
       Effect.succeed({
         decision: "escalate" as const,
-        reason: "Chat fallback unavailable.",
+        reason: `Chat fallback unavailable${refusal(error)}.`,
         status: "unavailable" as const,
       }),
     ),
