@@ -41,8 +41,12 @@ The host supplies the plugin SDK, Effect, Solid and OpenTUI runtimes. This packa
    ```sh
    dir=~/.local/share/opencode/plugins/auto-permissions-0.1.0-beta.1
    mkdir -p "$dir" && cd "$dir"
-   bun add /tmp/auto-permissions/cmdcode-opencode-auto-permissions-0.1.0-beta.1.tgz
+   cp /tmp/auto-permissions/cmdcode-opencode-auto-permissions-0.1.0-beta.1.tgz package.tgz
+   printf '%s\n' '{ "private": true, "dependencies": { "@cmdcode/opencode-auto-permissions": "file:./package.tgz" } }' > package.json
+   bun install
    ```
+
+   Write the `package.json` before installing. In an empty directory, `bun add` installs into the nearest parent directory that has a `package.json`, not into the new one.
 
    A separate directory per version makes rollback a one-line config change (see [OPERATIONS.md](OPERATIONS.md#upgrade-and-rollback)).
 
