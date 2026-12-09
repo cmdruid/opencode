@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { discover, readOptions } from "../targets"
+import { discover, readOptions, stale } from "../targets"
 
 const compatible = "@opencode/ai/providers/openai-compatible"
 const provider = (id: string, extra: Partial<Parameters<typeof discover>[0][number]> = {}) => ({
@@ -90,5 +90,38 @@ describe("alias option", () => {
 
   test("ignores unknown values", () => {
     expect(sync([provider("a")], { aliases: "everything" }).get("a")?.aliases).toBe("replace")
+  })
+})
+
+describe("stale", () => {
+  const cycle = (providers: Parameters<typeof discover>[0], absent = new Map<string, number>()) =>
+    stale(["beehive"], providers, sync(providers), absent)
+
+  test("keeps the cached catalog of a provider that still syncs", () => {
+    expect(cycle([provider("beehive")])).toEqual([])
+  })
+
+  test("drops the cached catalog at once when its provider no longer qualifies", () => {
+    expect(cycle([provider("beehive", { activation: "disabled" })])).toEqual(["beehive"])
+  })
+
+  // Setting models on a provider before configuration loads leaves the host listing an empty record for it. The
+  // plugin's own startup transform does that, so this is the state every first cycle sees.
+  test("keeps the cached catalog while the host lists only an undefined record for its provider", () => {
+    const placeholder = [{ id: "beehive", activation: "auto", package: "" }]
+    const absent = new Map<string, number>()
+    expect(cycle(placeholder, absent)).toEqual([])
+    expect(cycle(placeholder, absent)).toEqual([])
+    expect(cycle(placeholder, absent)).toEqual(["beehive"])
+  })
+
+  test("gives a missing provider three cycles to load, and starts over once it syncs", () => {
+    const absent = new Map<string, number>()
+    expect(cycle([], absent)).toEqual([])
+    expect(cycle([], absent)).toEqual([])
+    expect(cycle([provider("beehive")], absent)).toEqual([])
+    expect(cycle([], absent)).toEqual([])
+    expect(cycle([], absent)).toEqual([])
+    expect(cycle([], absent)).toEqual(["beehive"])
   })
 })

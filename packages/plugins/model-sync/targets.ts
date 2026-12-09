@@ -1,6 +1,7 @@
 import type { AliasMode, FilterOptions } from "./catalog"
 
 const refreshMs = 10 * 60 * 1000
+const absentCycles = 3
 
 // Provider packages whose servers speak the OpenAI `GET {baseURL}/models` convention, with the base URL to use when
 // the provider names none. A provider on another package can still be synced by listing it under `providers`.
@@ -85,6 +86,32 @@ export function discover(records: readonly ProviderRef[], options: Options) {
     })
   }
   return targets
+}
+
+/**
+ * Picks the cached catalogs to drop. A provider that is listed but not selected no longer qualifies and goes at once;
+ * one that is missing gets `absentCycles` cycles to load, counted in `absent`.
+ *
+ * A record without a package counts as missing. The host creates one when models are set on a provider that nothing
+ * has defined yet, which the startup transform does before configuration loads; dropping the catalog then would
+ * leave the first prompt after every start without the synced models.
+ */
+export function stale(
+  cached: readonly string[],
+  records: readonly ProviderRef[],
+  targets: ReadonlyMap<string, Target>,
+  absent: Map<string, number>,
+) {
+  const present = new Set(records.filter((provider) => provider.package !== "").map((provider) => provider.id))
+  return cached.filter((providerID) => {
+    if (targets.has(providerID)) {
+      absent.delete(providerID)
+      return false
+    }
+    if (present.has(providerID)) return true
+    absent.set(providerID, (absent.get(providerID) ?? 0) + 1)
+    return (absent.get(providerID) ?? 0) >= absentCycles
+  })
 }
 
 function aliasMode(value: unknown): AliasMode | undefined {

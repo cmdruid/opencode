@@ -1,11 +1,10 @@
 import { Plugin } from "@opencode/plugin"
 import { merge, parse, type Published } from "./catalog"
-import { discover, readOptions, type Target } from "./targets"
+import { discover, readOptions, stale, type Target } from "./targets"
 
 const retryMs = 30 * 1000
 const tickMs = 30 * 1000
 const timeoutMs = 10 * 1000
-const absentCycles = 3
 const cacheVersion = 1
 
 type Entry = {
@@ -75,16 +74,7 @@ export default Plugin.define({
     async function reconcile() {
       const listed = (await ctx.provider.list()).data
       const found = discover(listed, options)
-      const present = new Set(listed.map((provider) => provider.id as string))
-      const dropped = [...entries.keys()].filter((providerID) => {
-        if (found.has(providerID)) {
-          absent.delete(providerID)
-          return false
-        }
-        if (present.has(providerID)) return true
-        absent.set(providerID, (absent.get(providerID) ?? 0) + 1)
-        return (absent.get(providerID) ?? 0) >= absentCycles
-      })
+      const dropped = stale([...entries.keys()], listed, found, absent)
       const regrouped = [...found].some(
         ([providerID, target]) => entries.get(providerID)?.models && target.keep !== options.keep,
       )
